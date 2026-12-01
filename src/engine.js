@@ -1,5 +1,5 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.2.2';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.3.0';
 
 const EPS = 1e-9;
 const ok = { ok: true };
@@ -23,7 +23,7 @@ export function addContract(s, id, { tpl, client, reward, demand }) {
   const T = TEMPLATES[tpl], cl = T.clients[client], pace = paceFor(s.delivered);
   const c = { id, tpl, v: cl.v, client: cl.name, icon: cl.icon, ask: cl.ask, pace, story: id.startsWith('CT'),
     reward: reward ?? round50(T.base * (0.5 + pace)), demand: demand ?? T.demand, price: T.price || 0, supr: T.supr || 0, mem: T.mem || 0,
-    term: T.term, reqDeadline: T.reqDeadline || 30, deadline: Math.max(15, Math.round(T.deadline * pace)),
+    term: T.term, reqDeadline: T.reqDeadline || 30, deadline: Math.max(15, Math.round(T.deadline * pace)), needsGpu: !!T.needsGpu,
     state: 'offer', i: 0, ch: {}, made: {}, notes: {}, attempt: 1, fail: null, svc: null, born: s.t };
   c.quality = T.quality(c);
   s.c[id] = c;
@@ -31,11 +31,13 @@ export function addContract(s, id, { tpl, client, reward, demand }) {
 }
 // 결정론적 난수 (mulberry32): 같은 저장·같은 순번이면 같은 의뢰
 function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// 이야기 의뢰는 해금 조건을 채우면 게시판에 더하고, 나머지는 해금된 의뢰 틀에서 생성해 제안 3개를 유지
 function refill(s) {
+  for (const [id, st] of Object.entries(STORY)) if (!s.c[id] && st.after(s)) { addContract(s, id, st); log(s, `새 의뢰: ${s.c[id].client} · ${TEMPLATES[st.tpl].kind}`); }
   if (s.c.CT01.state !== 'done') return;
-  for (const id of ['CT03', 'CT02']) if (!s.c[id]) { addContract(s, id, STORY[id]); log(s, `새 의뢰: ${s.c[id].client} · ${TEMPLATES[s.c[id].tpl].kind}`); }
+  const open = Object.keys(TEMPLATES).filter(k => !TEMPLATES[k].unlock || TEMPLATES[k].unlock(s));
   while (offers(s).length < BOARD_SIZE) {
-    const r = rand(s.seed * 7919 + ++s.gen), tpl = ['reg', 'cls', 'clean'][Math.floor(r() * 3)], T = TEMPLATES[tpl];
+    const r = rand(s.seed * 7919 + ++s.gen), tpl = open[Math.floor(r() * open.length)], T = TEMPLATES[tpl];
     const c = addContract(s, `J${String(s.gen).padStart(2, '0')}`, { tpl, client: Math.floor(r() * T.clients.length) });
     log(s, `새 의뢰: ${c.client} · ${T.kind} (일회금 ${c.reward.toLocaleString()}C)`);
   }
@@ -53,13 +55,16 @@ export const qOf = (ch, c) => fn(ch.q, c);
 export const duOf = (st, c) => fn(st.du, c);
 export const skipped = (s, st) => !!(st.research && s.nodes[st.research]);
 export const svcShare = (s, id) => Object.values(s.c).reduce((a, c) => a + (c.svc && c.svc.dev === id ? c.svc.share : 0), 0);
-export const devName = (d, short = false) => `${short ? (d.type === 'H00' ? 'SBC' : '미니PC') : HW[d.type].name} #${d.no}`;
+export const devName = (d, short = false) => `${short ? HW[d.type].short : HW[d.type].name} #${d.no}`;
+// 실행 작업의 분당 진행률: 가속 가능한 학습(accel)은 GPU 장비 + '학습 가속기 운용' 연구가 있으면 GPU 처리율, 아니면 CPU DU
+export const gpuOn = (s, d, j) => !!(j && j.accel && HW[d.type].gpu && s.nodes['R-H01']);
+export const devRate = (s, d, j) => (gpuOn(s, d, j) ? HW[d.type].gpu.train : HW[d.type].du) * Math.max(0, 1 - svcShare(s, d.id));
 
 // 서비스 자동 배치 (mvp): 기본 25%, 수요를 못 채우면 필요한 만큼 올림. 남은 처리 용량(명목 SU × 남은 비율)이 가장 큰 장비.
 // 예: SBC 50%·미니PC 50%가 비어 있으면 미니PC에 25%. 넣을 자리가 없으면 null.
 export function autoPlace(s, c) {
   const step = v => Math.floor(v * 20 + EPS) / 20;
-  const opts = s.devices.filter(d => d.ready).map(d => {
+  const opts = s.devices.filter(d => d.ready && (!c.needsGpu || HW[d.type].gpu)).map(d => {
     const free = step(1 - svcShare(s, d.id)), need = Math.ceil(((c.demand * c.supr) / (HW[d.type].su * EFF)) * 20 - EPS) / 20, want = Math.max(0.25, need);
     return { d, free, want, fits: free >= want - EPS, room: HW[d.type].su * free };
   }).filter(o => o.free >= 0.05);
@@ -83,16 +88,17 @@ export const reserve = (s, extra = 0) => Math.max(300, 60 * (burn(s) + extra)); 
 export function rateOf(s, j) {
   if (j.kind !== 'run') return 60;
   const ds = j.dev ? [dev(s, j.dev)] : s.devices.filter(d => d.ready);
-  return Math.max(0, ...ds.map(d => HW[d.type].du * (1 - svcShare(s, d.id))));
+  return Math.max(0, ...ds.map(d => devRate(s, d, j)));
 }
 export const etaOf = (s, j) => { const r = rateOf(s, j); return r > 0 ? Math.ceil((j.left / r) * 60 - EPS) : Infinity; };
 
 // 남은 자동 작업 시간 추정(초): 준비는 창업자 기준, 실행은 지금 가장 빠른 장비 기준. 결정·대기 시간은 제외.
 export function estimate(s, c) {
-  const rate = Math.max(...s.devices.filter(d => d.ready).map(d => HW[d.type].du * (1 - svcShare(s, d.id))), 0.1);
+  const ready = s.devices.filter(d => d.ready);
   let sec = 0;
   for (const st of TEMPLATES[c.tpl].steps.slice(c.i)) {
-    if (skipped(s, st)) continue;
+    if (skipped(s, st) || (st.when && !safe(() => st.when(c, s), true))) continue;
+    const rate = Math.max(0.1, ...ready.map(d => devRate(s, d, { accel: safe(() => fn(st.accel, c), false) })));
     if (st.prep) sec += PREP[st.prep] * 60 * c.pace;
     else if (st.du) { let du; try { du = duOf(st, c); } catch { du = 2; } sec += (((Number.isFinite(du) ? du : 2) * c.pace) / rate) * 60; }
   }
@@ -105,10 +111,11 @@ function log(s, text) { s.log.unshift({ k: ++s.logK, t: s.t, text }); s.log.leng
 export function ev(s, type, data = {}) { s.ev.push({ t: s.t, type, ...data }); if (s.ev.length > 2000) s.ev.shift(); }
 
 // ── 의뢰 진행 ──
+const safe = (f, dflt) => { try { return f(); } catch { return dflt; } };
 function addJob(s, c, st) {
   const j = { id: 'j' + s.uid++, cid: c.id, sid: st.id, name: st.name, who: null, dev: null, block: null };
   if (st.prep) { const base = PREP[st.prep] * c.pace; Object.assign(j, { kind: 'prep', area: st.area, base, left: Math.ceil(base * 60), total: Math.ceil(base * 60) }); }
-  else Object.assign(j, { kind: 'run', left: duOf(st, c) * c.pace, total: duOf(st, c) * c.pace });
+  else Object.assign(j, { kind: 'run', accel: !!fn(st.accel, c), left: duOf(st, c) * c.pace, total: duOf(st, c) * c.pace });
   s.jobs.push(j);
 }
 
@@ -116,6 +123,7 @@ function progress(s, c) {
   const steps = TEMPLATES[c.tpl].steps;
   while (c.state === 'active' && !c.fail && c.i < steps.length) {
     const st = steps[c.i];
+    if (st.when && !st.when(c, s)) { c.notes[st.id] = '이번 경로에서는 필요 없음'; c.i++; continue; }
     if (skipped(s, st)) { c.notes[st.id] = '이미 확보한 연구 · 재청구 없음'; c.i++; continue; }
     if (st.choice && !c.made[st.id]) return;          // 결정 대기
     if (!st.prep && !st.du) { complete(s, c, st); continue; }
@@ -150,7 +158,7 @@ function deliver(s, c) {
 
 function finish(s, j) {
   s.jobs.splice(s.jobs.indexOf(j), 1);
-  if (j.kind === 'install') { dev(s, j.target).ready = true; log(s, `${devName(dev(s, j.target))} 설치·검증 완료`); return; }
+  if (j.kind === 'install') { dev(s, j.target).ready = true; log(s, `${devName(dev(s, j.target))} 설치·검증 완료`); refill(s); return; }
   const c = s.c[j.cid];
   complete(s, c, stepOf(c));
   ev(s, 'job_complete', { cid: c.id, sid: j.sid });
@@ -173,13 +181,13 @@ export function step(s) {
     else if (j.kind === 'run') {
       if (!j.dev) {
         const free = s.devices.filter(d => d.ready && !busyD.has(d.id) && svcShare(s, d.id) < 1 - EPS);
-        const d = free.sort((a, b) => HW[b.type].du * (1 - svcShare(s, b.id)) - HW[a.type].du * (1 - svcShare(s, a.id)))[0];
+        const d = free.sort((a, b) => devRate(s, b, j) - devRate(s, a, j))[0];
         if (d) { j.dev = d.id; busyD.add(d.id); bump(s); }
       }
       const share = j.dev ? 1 - svcShare(s, j.dev) : 0;
       if (!j.dev) j.block = s.devices.some(d => d.ready && !busyD.has(d.id)) ? 'share' : 'device';
       else if (share <= EPS) j.block = 'share';
-      else { j.left -= (HW[dev(s, j.dev).type].du * share) / 60; use[j.dev] += share; j.block = null; }
+      else { j.left -= devRate(s, dev(s, j.dev), j) / 60; use[j.dev] += share; j.block = null; }
     } else {
       if (!j.who) {
         const cand = s.staff.filter(p => !busyP.has(p.id) && (!ROLES[p.role].areas || ROLES[p.role].areas.includes(j.area)));
@@ -262,6 +270,7 @@ const CMD = {
     if (st.choice.service) {
       const d = dev(s, pick && pick.dev), share = Number(pick && pick.share);
       if (!d || !d.ready) return no('설치가 끝난 장비를 골라 주세요.');
+      if (c.needsGpu && !HW[d.type].gpu) return no('이 서비스는 GPU 메모리가 필요합니다. GPU PC나 워크스테이션을 골라 주세요.');
       if (!(share >= 0.05 && share <= 1)) return no('예약률은 5%~100% 사이여야 합니다.');
       if (svcShare(s, d.id) + share > 1 + EPS) return no('이 장비에 이미 예약된 서비스와 합쳐 100%를 넘습니다.');
       Object.assign(c.ch, { dev: d.id, share });
@@ -345,6 +354,7 @@ const CMD = {
   move(s, { cid, to }) {
     const v = s.c[cid] && s.c[cid].svc, d = dev(s, to);
     if (!v || !d || !d.ready) return no('옮길 수 없습니다.');
+    if (s.c[cid].needsGpu && !HW[d.type].gpu) return no('이 서비스는 GPU 장비에만 옮길 수 있습니다.');
     if (svcShare(s, to) + v.share > 1 + EPS) return no('대상 장비의 예약 합이 100%를 넘습니다.');
     v.dev = to;
     log(s, `${s.c[cid].client} 서비스를 ${devName(d)}(으)로 옮겼습니다.`);
@@ -365,6 +375,7 @@ const CMD = {
   },
   name(s, { name }) { s.name = String(name || '').trim().slice(0, 20); },
   fast(s) { s.fastSim = true; },
+  refresh(s) { refill(s); },   // 저장을 불러온 뒤 새로 해금된 이야기 의뢰를 게시판에 반영
 };
 
 export function command(s, cmd) {

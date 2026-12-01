@@ -1,6 +1,6 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.2.2';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION } from './content.js?v=0.2.2';
+import * as E from './engine.js?v=0.3.0';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION } from './content.js?v=0.3.0';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -26,7 +26,7 @@ const LAB = { ACTIVE: ['운영 중', 'ok'], PAUSED: ['일시정지', 'warn'], SU
 const BLOCK = { staff: '인력 대기: 맞는 담당이 다른 준비 중', device: '장비 대기: 다른 작업이 장비 사용 중', share: '장비 시간이 모두 서비스에 예약됨', reserve: '예비금 보호로 정지: 현금이 예비금보다 적음' };
 const pct = j => 1 - j.left / j.total;
 const jobText = j => (j.block ? BLOCK[j.block] : !j.who && !j.dev ? '시작 대기' : `${Math.floor(pct(j) * 100)}% · 남은 ${dur(j.kind === 'run' ? E.etaOf(s, j) : j.left)}`);
-const who = j => (j.kind === 'run' ? (j.dev ? HW[E.dev(s, j.dev).type].name : '장비 배정 대기') : j.who ? ROLES[s.staff.find(p => p.id === j.who).role].name : `${AREA[j.area]} 담당 필요`);
+const who = j => (j.kind === 'run' ? (j.dev ? `${E.devName(E.dev(s, j.dev))}${E.gpuOn(s, E.dev(s, j.dev), j) ? ' · GPU 가속' : ''}` : '장비 배정 대기') : j.who ? ROLES[s.staff.find(p => p.id === j.who).role].name : `${AREA[j.area]} 담당 필요`);
 const income = () => Object.values(s.c).reduce((a, c) => { if (!c.svc) return a; const hw = HW[E.dev(s, c.svc.dev).type]; return a + Math.min(c.demand, (hw.su * EFF * c.svc.share) / c.supr) * c.price; }, 0);
 const todoCount = () => E.active(s).filter(c => c.fail || E.needsChoice(c)).length;
 
@@ -91,10 +91,10 @@ function scene() {
   const shown = s.devices.slice(0, s.devices.length > MAX ? MAX - 1 : MAX);
   const tiles = shown.map((d, i) => cell(i, h`<rect class="dev" width="48" height="22" rx="3" ${d.ready ? '' : raw('stroke-dasharray="3 3"')}></rect>
     <svg x="3" y="4" width="14" height="14" viewBox="0 0 24 24" class="ic"><use href="#i-${HW[d.type].icon}"></use></svg>
-    <text x="19" y="10" class="tile-t">${d.type === 'H00' ? 'SBC' : '미니PC'}</text><text x="19" y="19" class="tile-n">#${d.no}</text><circle cx="43" cy="16" r="2.6" class="${led(d)}"></circle>`));
+    <text x="19" y="10" class="tile-t">${HW[d.type].tile}</text><text x="19" y="19" class="tile-n">#${d.no}</text><circle cx="43" cy="16" r="2.6" class="${led(d)}"></circle>`));
   if (s.devices.length > MAX) tiles.push(cell(MAX - 1, h`<rect class="slot" width="48" height="22" rx="3"></rect><text x="24" y="15" text-anchor="middle" class="lbl-b">+${s.devices.length - MAX + 1}대</text>`));
   else if (s.devices.length < MAX) tiles.push(cell(s.devices.length, h`<rect class="slot" width="48" height="22" rx="3"></rect><text x="24" y="15" text-anchor="middle" class="lbl">빈 자리</text>`));
-  tiles.push(cell(7, h`<rect class="slot" width="48" height="22" rx="3"></rect><svg x="4" y="4" width="13" height="13" viewBox="0 0 24 24" class="ic"><use href="#i-lock"></use></svg><text x="20" y="15" class="lbl">GPU</text>`));
+  tiles.push(cell(7, h`<rect class="slot" width="48" height="22" rx="3"></rect><svg x="4" y="4" width="13" height="13" viewBox="0 0 24 24" class="ic"><use href="#i-lock"></use></svg><text x="19" y="15" class="lbl">서버</text>`));
   const desks = [0, 1, 2].map(i => {
     const p = s.staff[i], j = p && s.jobs.find(j => j.who === p.id), w = j ? Math.max(1, 18 * pct(j)) : 0;
     return h`<g transform="translate(${4 + i * 48} 0)"><rect class="wood" x="0" y="96" width="44" height="5" rx="1"></rect><rect class="wood" x="3" y="101" width="3" height="17"></rect><rect class="wood" x="38" y="101" width="3" height="17"></rect>
@@ -129,10 +129,10 @@ function devItem(d) {
         <span class="small muted">예약 ${pctf(sv)} · 실행 ${pctf(jb)}${job ? ` (${job.name})` : ''} · 남음 ${pctf(Math.max(0, 1 - sv - jb))}</span></span>
       ${ic('chevron', 'chev')}</summary>
     <div class="dev-body">
-      <p class="small muted">CPU ${hw.du}DU/분 · 서비스 ${hw.su}SU/분(명목) · 서비스 메모리 ${mem.toFixed(1)} / ${hw.ram}GB</p>
+      <p class="small muted">CPU ${hw.du}DU/분 · 서비스 ${hw.su}SU/분(명목) · 서비스 메모리 ${mem.toFixed(1)} / ${hw.ram}GB${hw.gpu ? ` · GPU ${hw.gpu.n}장 × ${hw.gpu.vram}GB · 가속 학습 ${hw.gpu.train}DU/분${s.nodes['R-H01'] ? '' : ' (연구 "학습 가속기 운용" 뒤)'}` : ''}</p>
       ${svcs.length ? h`<ul class="svc-list">${svcs.map(c => h`<li><p class="small"><b>${c.client}</b> · ${c.demand}건/분 × ${c.price}C ${c.svc.exp ? h`<span class="pill warn">만료 ${c.svc.exp}건</span>` : ''}<br><span class="muted" data-live="svc:${c.id}"></span></p>
           <div class="row"><label class="field inline small">예약 <select data-share="${c.id}" id="sh-${c.id}">${shares.map(v => h`<option value="${v}" ${Math.abs(v - c.svc.share) < 1e-9 ? raw('selected') : ''}>${pctf(v)}</option>`)}</select></label>
-          ${(fit => fit.length ? h`<label class="field inline small">옮기기 <select data-move="${c.id}" id="mv-${c.id}"><option value="">그대로</option>${fit.map(x => h`<option value="${x.id}">${E.devName(x, true)} · 남은 ${pctf(Math.max(0, 1 - E.svcShare(s, x.id)))}</option>`)}</select></label>` : h`<span class="small muted">옮길 자리가 있는 장비 없음</span>`)(others.filter(x => 1 - E.svcShare(s, x.id) >= c.svc.share - 1e-9))}
+          ${(fit => fit.length ? h`<label class="field inline small">옮기기 <select data-move="${c.id}" id="mv-${c.id}"><option value="">그대로</option>${fit.map(x => h`<option value="${x.id}">${E.devName(x, true)} · 남은 ${pctf(Math.max(0, 1 - E.svcShare(s, x.id)))}</option>`)}</select></label>` : h`<span class="small muted">옮길 자리가 있는 장비 없음</span>`)(others.filter(x => 1 - E.svcShare(s, x.id) >= c.svc.share - 1e-9 && (!c.needsGpu || HW[x.type].gpu)))}
           <button class="btn sm" data-act="end" data-cid="${c.id}">끝내기</button></div></li>`)}</ul>`
         : h`<p class="small muted">이 장비에 올린 서비스가 없습니다.</p>`}
       <div class="danger-zone"><button class="btn sm danger" data-act="sell" data-id="${d.id}" ${busy || s.devices.length === 1 ? raw('disabled') : ''}>${E.devName(d)} 매각 (+${(hw.price / 2).toLocaleString()}C)</button>
@@ -160,7 +160,7 @@ function viewLab() {
         <button class="btn sm" data-act="hire" data-role="${r}" ${s.cash < need ? raw('disabled') : ''}>고용</button></li>`; })}</ul></div>
   <div class="sec shop"><div class="sec-head"><h2>${ic('cart')}장비 구매</h2><span class="small muted">구매 전 확인 창이 뜹니다</span></div>
     <ul class="list">${Object.entries(HW).map(([k, hw]) => { const need = hw.price + E.reserve(s, hw.idle);
-      return h`<li><span class="badge-ic muted">${ic(hw.icon)}</span><div class="grow"><p class="small"><b>${hw.name}</b> · CPU ${hw.du}DU/분 · 서비스 ${hw.su}SU/분 · 유휴 ${hw.idle}C/분</p>
+      return h`<li><span class="badge-ic muted">${ic(hw.icon)}</span><div class="grow"><p class="small"><b>${hw.name}</b> · CPU ${hw.du}DU/분 · 서비스 ${hw.su}SU/분 · 유휴 ${hw.idle}C/분${hw.gpu ? ` · GPU ${hw.gpu.n}장 × ${hw.gpu.vram}GB · 가속 학습 ${hw.gpu.train}DU/분${s.nodes['R-H01'] ? '' : ' (연구 "학습 가속기 운용" 뒤)'}` : ''}</p>
         ${s.cash < need ? h`<p class="small muted">예비금 포함 ${C(need)} 필요</p>` : ''}</div>
         <button class="btn primary sm" data-act="buy" data-hw="${k}" ${s.cash < need || s.lab === 'SUSPENDED' ? raw('disabled') : ''}>구매 ${hw.price.toLocaleString()}C</button></li>`; })}</ul></div>
   <p class="small muted">예비금 ${C(E.reserve(s))}: 현금이 이 아래면 연구 작업이 멈추고 서비스만 돕니다.</p>`;
@@ -181,7 +181,7 @@ function viewBench() {
 }
 
 function status(c, i) {
-  if (i < c.i) return (c.notes[E.tplOf(c).steps[i].id] || '').startsWith('이미 확보') ? 'skip' : 'done';
+  if (i < c.i) return /^(이미 확보|이번 경로)/.test(c.notes[E.tplOf(c).steps[i].id] || '') ? 'skip' : 'done';
   if (i > c.i) return 'todo';
   return c.fail ? 'fail' : E.needsChoice(c) ? 'need' : 'cur';
 }
@@ -203,7 +203,7 @@ function contract(c) {
 
 function stepCard(c, st, i) {
   const k = status(c, i), cur = i === c.i, job = cur && s.jobs.find(j => j.cid === c.id), note = c.notes[st.id], n = st.research && NODES[st.research];
-  const cost = st.prep ? `준비 ${dur(PREP[st.prep] * 60 * c.pace)} · ${AREA[st.area]} 담당` : st.du ? (() => { let v; try { v = E.duOf(st, c); } catch { v = null; } return Number.isFinite(v) ? `실행 ${+(v * c.pace).toFixed(3)}DU · 장비 CPU` : '실행량은 선택에 따라'; })() : '결정';
+  const cost = st.prep ? `준비 ${dur(PREP[st.prep] * 60 * c.pace)} · ${AREA[st.area]} 담당` : st.du ? (() => { let v; try { v = E.duOf(st, c); } catch { v = null; } const acc = (() => { try { return typeof st.accel === 'function' ? st.accel(c) : st.accel; } catch { return false; } })(); return Number.isFinite(v) ? `실행 ${+(v * c.pace).toFixed(3)}DU · ${acc ? 'GPU 가속 가능' : '장비 CPU'}` : '실행량은 선택에 따라'; })() : '결정';
   return h`<section class="step-card ${cur ? 'now' : ''}" aria-live="polite">
     <div class="st-title"><span class="badge-ic ${ST[k][1] === 'accent' ? '' : ST[k][1]}">${ic(st.icon || 'flask')}</span><div class="grow"><p class="small muted">${i + 1}/${E.tplOf(c).steps.length}단계 · ${cost}</p><h3>${st.name}</h3></div><span class="pill ${ST[k][1]}">${ST[k][0]}</span></div>
     ${n && k !== 'skip' ? h`<p class="small"><b>해결할 문제</b> ${n.problem} <span class="muted">→ 새로 할 수 있는 것: ${n.unlock}</span></p>` : ''}
@@ -231,8 +231,8 @@ function decide(c, st) {
 }
 
 function serviceFields(c, dr) {
-  const devs = s.devices.filter(x => x.ready), auto = E.autoPlace(s, c);
-  const devId = dr.dev || (auto ? auto.dev : devs[0].id), share = Number(dr.share || (auto ? auto.share : 0.25));
+  const devs = s.devices.filter(x => x.ready && (!c.needsGpu || HW[x.type].gpu)), auto = E.autoPlace(s, c);
+  const devId = dr.dev || (auto ? auto.dev : devs[0]?.id), share = Number(dr.share || (auto ? auto.share : 0.25));
   return h`<p class="small muted">${auto ? `자동 배치: 남은 처리 용량이 가장 큰 ${E.devName(E.dev(s, auto.dev))}에 ${pctf(auto.share)}. 바꾸지 않고 승인하면 이대로 올라갑니다.` : '모든 장비가 가득 찼습니다. 서비스를 끝내거나 장비를 사야 합니다.'}</p>
     <label class="field">장비 <select name="dev" id="dev-${c.id}">${devs.map(x => h`<option value="${x.id}" ${x.id === devId ? raw('selected') : ''}>${E.devName(x)} (남은 ${pctf(Math.max(0, 1 - E.svcShare(s, x.id)))})</option>`)}</select></label>
     <label class="field">서비스 예약 <output data-out="share">${pctf(share)}</output><input type="range" name="share" id="share-${c.id}" min="0.05" max="1" step="0.05" value="${share}"></label>
@@ -248,6 +248,7 @@ function results(c) {
   const ms = s.models.filter(m => m.c === c.id), V = E.varOf(c);
   if (c.tpl === 'reg') return h`<div class="results"><h3>${ic('chart')}자료와 후보</h3>${chart(c)}<p class="small muted">${V.note}</p>${ms.length ? compare(ms) : ''}
     <details data-k="tbl-${c.id}" ${openAttr(`tbl-${c.id}`)}><summary class="small">자료 표로 보기</summary>${datatable(V.rows)}</details></div>`;
+  if (E.tplOf(c).metrics) return metricResults(c, ms, V);
   if (c.tpl === 'cls') return ms.length ? h`<div class="results"><h3>${ic('filter')}혼동행렬</h3>${confTable(ms, V.crit)}</div>` : h`<p class="small muted results">${V.note}</p>`;
   const ds = s.data.filter(d => d.id.startsWith(`${c.id}·`));
   return h`<div class="results"><h3>${ic('data')}자료 버전</h3><ul class="list">${ds.map(d => h`<li><span class="badge-ic muted">${ic('data')}</span><div class="grow"><p class="small"><b>${d.id}</b></p><p class="small muted">${d.desc}</p></div></li>`)}</ul></div>`;
@@ -268,6 +269,28 @@ function compare(ms) {
   return h`<div class="scroll"><table class="tbl"><thead><tr><th>후보 (MAE, 작을수록 좋음)</th><th class="n">훈련</th><th class="n">검증</th><th class="n">납품 시험</th></tr></thead>
     <tbody>${ms.map(m => h`<tr><td>${m.name} <span class="small muted">${m.id.split('-').slice(1).join('-')}</span></td><td class="n">${f(m.m.train)}</td><td class="n">${f(m.m.val)}</td>
       <td class="n ${m.m.test != null && !m.base ? (m.m.test <= 13 ? 'pass' : 'miss') : ''}">${m.base ? `${f(m.m.test)} (고정)` : m.m.test != null ? f(m.m.test) : '봉인'}</td></tr>`)}</tbody></table></div>`;
+}
+// 지표형 의뢰(v0.3): 지표별 검증·시험 값을 한 표에, 신경망 경로는 학습 곡선(17 §8.2 식)
+function metricTable(T, ms) {
+  const f = (mt, v) => (v == null ? '-' : v.toFixed(mt.d)), ok = (mt, v) => (mt.low ? v <= mt.limit : v >= mt.limit);
+  return h`<div class="scroll"><table class="tbl cards"><thead><tr><th>후보</th>${T.metrics.map(mt => h`<th class="n">${mt.label} 검증</th><th class="n">시험</th>`)}</tr></thead>
+    <tbody>${ms.map(m => h`<tr><td>${m.name} <span class="small muted">@${m.id.split('@')[1]}</span></td>${T.metrics.map(mt => h`<td class="n" data-l="${mt.label} 검증">${f(mt, m.m.val && m.m.val[mt.k])}</td><td class="n ${m.m.test ? (ok(mt, m.m.test[mt.k]) ? 'pass' : 'miss') : ''}" data-l="시험">${m.m.test ? f(mt, m.m.test[mt.k]) : '봉인'}</td>`)}</tr>`)}</tbody></table></div>
+    <p class="small muted">기준: ${T.metrics.map(mt => `${mt.label} ${mt.low ? '≤' : '≥'} ${mt.limit}`).join(', ')}</p>`;
+}
+function lossCurve(c) {
+  const k = E.varOf(c).overfit ?? 0.06, W = 340, H = 140, L = 12, B = 22, T = 22, R = 10, zmax = 6;
+  const lt = z => 0.10 + 0.90 * Math.exp(-0.7 * z), lv = z => 0.25 + 0.75 * Math.exp(-0.65 * z) + k * Math.max(0, z - 3) ** 2, top = Math.max(1, lv(zmax));
+  const x = z => L + (z / zmax) * (W - L - R), y = v => T + (1 - v / top) * (H - T - B);
+  const path = f => Array.from({ length: 61 }, (_, i) => i / 10).map((z, i) => `${i ? 'L' : 'M'}${x(z).toFixed(1)},${y(f(z)).toFixed(1)}`).join('');
+  return h`<figure class="chart" style="margin:0"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="학습 곡선: 훈련 손실은 계속 내려가고 검증 손실은 3 지점 뒤 다시 오릅니다. 체크포인트 1, 3, 5 표시.">
+    ${[1, 3, 5].map(z => h`<line x1="${x(z)}" x2="${x(z)}" y1="${T}" y2="${H - B}" class="ck"></line><text x="${x(z)}" y="${H - 8}" text-anchor="middle" class="ax">지점 ${z}</text>`)}
+    <path d="${path(lt)}" class="curve-t"></path><path d="${path(lv)}" class="curve-v"></path>
+    <text x="${W - R}" y="${y(lt(zmax)) - 5}" text-anchor="end" class="lbl">훈련 손실</text><text x="${W - R - 2}" y="${y(lv(zmax)) - 7}" text-anchor="end" class="lbl">검증 손실</text>
+  </svg><figcaption class="small muted">가로: 학습 진행 · 세로: 손실(낮을수록 좋음) · 실선: 훈련, 점선: 검증 · 게임 내 곡선 예시</figcaption></figure>`;
+}
+function metricResults(c, ms, V) {
+  const T = E.tplOf(c);
+  return h`<div class="results"><h3>${ic(T.icon)}후보 비교</h3><p class="small muted">${V.note}</p>${T.curve && c.ch.fam === 'mlp' && ms.length ? lossCurve(c) : ''}${ms.length ? metricTable(T, ms) : ''}</div>`;
 }
 function confTable(ms, k) {
   const rows = ms.flatMap(m => Object.entries(m.m).map(([key, r]) => { const [kind, th] = key.split('_'), okR = r.recall >= k.recall, okP = r.precision >= k.precision;
@@ -292,7 +315,7 @@ function viewModels() {
     return h`<details class="group" data-k="${k}" ${openAttr(k, c.id === ui.cid)}><summary><span class="badge-ic ${c.state === 'done' ? 'ok' : ''}">${ic(c.icon)}</span>
       <span class="grow"><b>${c.client}</b> <span class="small muted">${c.id} · ${E.tplOf(c).kind}</span><br><span class="small muted">자료 ${ds.length} · 후보 ${ms.filter(m => !m.base).length} · ${outcome(c)}</span></span>${ic('chevron', 'chev')}</summary>
       <div class="group-body"><ul class="list">${ds.map(d => h`<li><span class="badge-ic muted">${ic('data')}</span><div class="grow"><p class="small"><b>${d.id.split('·')[1]}</b></p><p class="small muted">${d.desc}</p></div></li>`)}</ul>
-        ${ms.length ? (c.tpl === 'reg' ? compare(ms) : confTable(ms, E.varOf(c).crit)) : ''}</div></details>`; })}
+        ${ms.length ? (E.tplOf(c).metrics ? metricTable(E.tplOf(c), ms) : c.tpl === 'reg' ? compare(ms) : confTable(ms, E.varOf(c).crit)) : ''}</div></details>`; })}
   <p class="small muted">점수는 같은 의뢰·같은 시험끼리만 나란히 놓습니다. 모든 결과는 게임 내 결과 예시이며 실제 모델 학습 결과가 아닙니다.</p>`;
 }
 
@@ -306,9 +329,9 @@ function viewResearch() {
 }
 
 function offerCard(c) {
-  const T = E.tplOf(c);
+  const T = E.tplOf(c), newRes = new Set(T.steps.filter(st => st.research && !st.when && !s.nodes[st.research]).map(st => st.research)).size;
   return h`<article class="offer"><div class="top-row"><span class="badge-ic">${ic(c.icon)}</span><div class="grow"><h3>${c.client}</h3><p class="small muted">${ic(T.icon)} ${T.kind} · ${c.id}</p>
-    <div class="facts"><span>일회금 <b>${c.reward.toLocaleString()}C</b></span>${c.demand ? h`<span>서비스 <b>${C(c.demand * c.price)}/분</b></span>` : h`<span>반복 서비스 없음</span>`}<span>예상 작업 <b>${dur(E.estimate(s, c))}</b></span><span>납기 <b>${c.deadline}분</b></span></div></div></div>
+    <div class="facts"><span>일회금 <b>${c.reward.toLocaleString()}C</b></span>${c.demand ? h`<span>서비스 <b>${C(c.demand * c.price)}/분</b></span>` : h`<span>반복 서비스 없음</span>`}<span>예상 작업 <b>${dur(E.estimate(s, c))}</b></span><span>납기 <b>${c.deadline}분</b></span>${newRes ? h`<span>새 연구 <b>${newRes}개</b></span>` : ''}${c.needsGpu ? h`<span class="pill warn">GPU 장비 필요</span>` : ''}</div></div></div>
     <p class="small" style="margin-top:6px">${c.ask}</p>
     ${c.expired ? h`<p class="note warn small">지난 수락은 납기를 넘겼습니다. 만든 자료·모델은 남아 있어 이어서 진행합니다.</p>` : ''}
     <div class="row"><span class="small muted">기준: ${c.quality}</span><button class="btn primary sm" data-act="accept" data-cid="${c.id}" style="margin-left:auto">수락</button></div></article>`;
@@ -480,6 +503,7 @@ const loaded = load();
 try { speed = Number(localStorage.getItem(SPEED)) || 1; } catch { speed = 1; }
 if (![1, 10, 60].includes(speed)) speed = 1;
 s = loaded ? loaded.st : E.newGame(Date.now());
+E.command(s, { type: 'refresh' });   // 새 버전에서 해금된 이야기 의뢰를 게시판에 반영
 render();
 if (loaded) { if (loaded.recovered) toast('최근 저장이 손상돼 직전 정상 저장으로 복구했습니다.'); const r = E.sync(s, Date.now(), 1); if (r && (r.applied || r.skipped)) showAway(r); render(); }
 else if (localStorage.getItem(KEY)) toast('이전 버전 저장은 이 버전과 맞지 않아 새 게임으로 시작합니다.');

@@ -249,3 +249,8 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .scene-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 10px; }
 .sec .scene-btn + p { margin: 4px 0 0; }
 #scene-dlg { width: min(960px, calc(100vw - 24px)); }
+
+/* v0.3: 학습 곡선 */
+.chart .curve-t { fill: none; stroke: var(--accent); stroke-width: 2; }
+.chart .curve-v { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 6 4; }
+.chart .ck { stroke: var(--border); stroke-dasharray: 2 3; }

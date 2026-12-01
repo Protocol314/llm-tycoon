@@ -1,6 +1,6 @@
 // 콘텐츠 정의 - 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
 // 실행 중에는 바꾸지 않는다. 의뢰 인스턴스는 상태에 저장하고, 단계·판정 함수는 여기 틀(TEMPLATES)에서 찾는다.
-export const CONTENT_VERSION = 'mvp-0.2';
+export const CONTENT_VERSION = 'mvp-0.3';
 export const EFF = 0.675;          // kernel .75 × io .90 - SU에만 적용 (09 §5, 26 §3)
 export const OFFLINE_CAP = 86400;  // 24시간 (17 §10)
 export const SELL_RATE = 0.5;      // mvp: 매각가 = 구매가 50%
@@ -8,8 +8,11 @@ export const BOARD_SIZE = 3;       // mvp: 첫 납품 뒤 항상 유지하는 �
 export const paceFor = tier => Math.min(1, 0.15 + 0.05 * tier);   // mvp: 납품 수에 따라 길어지는 속도 곡선
 
 export const HW = {
-  H00: { name: '싱글보드 컴퓨터', icon: 'chip', price: 800, du: 1, su: 60, ram: 8, idle: 0.146, slope: 0.092 },
-  H01: { name: '미니PC', icon: 'box', price: 2000, du: 4, su: 240, ram: 32, idle: 0.4725, slope: 0.575 },
+  H00: { name: '싱글보드 컴퓨터', short: 'SBC', tile: 'SBC', icon: 'chip', price: 800, du: 1, su: 60, ram: 8, idle: 0.146, slope: 0.092 },
+  H01: { name: '미니PC', short: '미니PC', tile: '미니PC', icon: 'box', price: 2000, du: 4, su: 240, ram: 32, idle: 0.4725, slope: 0.575 },
+  // gpu.train: '학습 가속기 운용' 연구 뒤 신경망·CNN 학습(가속 가능 작업)의 DU/분. mvp-0.3 가안: GPU 1장 40, 같은 노드 2장은 09 §5의 0.85 효율로 68
+  H02: { name: 'GPU PC', short: 'GPU PC', tile: 'GPU', icon: 'gpu', price: 10000, du: 8, su: 400, ram: 64, idle: 2.15, slope: 4.025, gpu: { n: 1, vram: 24, train: 40 } },
+  H03: { name: '워크스테이션', short: '워크스테이션', tile: 'WS', icon: 'gpu', price: 60000, du: 16, su: 1200, ram: 128, idle: 5.07, slope: 10.58, gpu: { n: 2, vram: 48, train: 68 } },
 };
 export const ROLES = {
   founder: { name: '창업자', salary: 0, areas: null, factor: 1 },
@@ -18,6 +21,7 @@ export const ROLES = {
 };
 export const AREA = { data: '자료', model: '모델', ops: '운영' };
 export const PREP = { brief: 2, routine: 5 };
+export const hasGpu = s => s.devices.some(d => d.ready && HW[d.type].gpu);
 
 // 연구 노드 - 화면 순서는 28 §4.1: 해결할 문제 → 바꿀 수 있는 것 → 대가 → 완료 증거 → 기술 이름
 export const NODES = {
@@ -31,6 +35,13 @@ export const NODES = {
   'R-T01': { name: '손실과 최적화', pre: ['R-A01'], prep: 'brief', problem: '학습이 어떤 기준으로 나아지는지 조절할 수 없습니다.', unlock: '학습률·반복 설정', cost: '빠른 변화와 안정적 개선', evidence: '손실 변화가 기록된 작은 실험' },
   'R-A02': { name: '확률 분류', pre: ['R-A01', 'R-T01'], prep: 'routine', problem: '예/아니오 판단에서 놓침과 오탐의 비용이 다릅니다.', unlock: '로지스틱 분류 프로젝트', cost: '판정 기준별 놓침·오탐', evidence: '분류 확률과 판정 기준 기록' },
   'R-E03': { name: '오류 유형 분석', pre: ['R-A02'], prep: 'routine', problem: '전체 정확도가 높아도 드문 경우를 놓칠 수 있습니다.', unlock: '혼동행렬·유형별 결과', cost: '평균 점수와 드문 상황', evidence: '클래스별 오류 보고서' },
+  'R-D04': { name: '특징 설계', pre: ['R-A01', 'R-D03'], prep: 'routine', problem: '정해진 입력만으로는 새 지역·새 상황의 차이를 담지 못합니다.', unlock: '변수 구성 변경', cost: '간단한 구조 유지와 특징 비용', evidence: '서비스 시점에 사용 가능한 특징 확인' },
+  'R-A03': { name: '트리·부스팅', pre: ['R-D04', 'R-E03'], prep: 'routine', problem: '표 자료의 꺾이는 경계를 직선으로는 나누기 어렵습니다.', unlock: '표 데이터 전문 모델', cost: '신경망 투자와 대체 경로', evidence: '같은 데이터의 기준선 비교' },
+  'R-T03': { name: '역전파 기초', pre: ['R-T01'], prep: 'routine', problem: '여러 층을 가진 모델을 어떻게 고쳐 나갈지 모릅니다.', unlock: '작은 신경망 학습', cost: '표현력과 학습 비용', evidence: '작은 비선형 문제의 경사 업데이트' },
+  'R-A04': { name: '다층 신경망', pre: ['R-T03', 'R-E02'], prep: 'routine', problem: '센서 사이처럼 얽힌 관계를 담을 모델이 없습니다.', unlock: 'MLP 크기·깊이 설정', cost: '표현력·과적합·메모리', evidence: '훈련·검증 결과와 구조 기록' },
+  'R-T06': { name: '정칙화·조기 종료', pre: ['R-A04', 'R-E02'], prep: 'routine', problem: '오래 학습할수록 새 자료에서 오히려 나빠질 수 있습니다.', unlock: '일반화 개선 도구(체크포인트 선택)', cost: '훈련 점수와 새 자료 성능', evidence: '과적합 후보의 개선 비교' },
+  'R-H01': { name: '학습 가속기 운용', pre: ['R-A04'], prep: 'routine', problem: 'GPU를 사도 어떤 작업을 어떻게 올릴지 모르면 빨라지지 않습니다.', unlock: 'GPU 작업 배치(신경망·CNN 학습 가속)', cost: '장비·전력과 가속 가능 작업', evidence: '예비 실행과 장치별 메모리 통과' },
+  'R-V01': { name: 'CNN·시각 입력', pre: ['R-A04', 'R-D03'], prep: 'routine', problem: '사진처럼 픽셀이 이어진 입력을 다룰 구조가 없습니다.', unlock: '이미지 분류 모델', cost: '자료 다양성과 해상도', evidence: '이미지 그룹 분할과 분류 평가' },
 };
 
 export const PRESET = { B: '요일·영업일 회귀', C: '최근 추세 회귀' };
@@ -182,14 +193,153 @@ export const TEMPLATES = {
       { id: 'D6', name: '납품 승인', deliver: true, icon: 'server', choice: { q: '정제 자료를 납품합니다. 이 의뢰는 반복 서비스가 없습니다.', groups: [{ key: 'ok', options: [{ id: 'yes', label: '납품', desc: '일회금을 받고 의뢰를 마칩니다.' }] }] } },
     ],
   },
+
+  // ── v0.3 지역 확장 예측 (CT04 계열, CH01~02). 수치는 PF01 형식의 mvp-0.3 가안 ──
+  region: {
+    kind: '지역 확장 예측', icon: 'chart', base: 1100, demand: 10, price: 0.30, supr: 2, mem: 1.2, term: 1440, deadline: 360, reqDeadline: 30, retryFrom: 'G2',
+    unlock: s => !!s.nodes['R-D03'],
+    metrics: [{ k: 'new', label: '새 지역 MAE', low: true, limit: 13, d: 1 }, { k: 'old', label: '기존 지역 MAE', low: true, limit: 13.5, d: 1 }],
+    clients: [
+      { name: '편의점 체인', icon: 'store', v: 'sparse', ask: '다른 동네에 새 점포를 열었습니다. 새 점포도 기존 점포도 예측이 맞아야 합니다.' },
+      { name: '해변 리조트 매점', icon: 'gift', v: 'distinct', ask: '도심 매장 모델을 휴양지 지점에도 쓰고 싶습니다. 손님 흐름은 전혀 다릅니다.' },
+      { name: '대학가 카페 2호점', icon: 'cup', v: 'sparse', ask: '2호점을 열었는데 자료가 아직 3주치뿐입니다. 두 지점 모두 맞혀 주세요.' },
+      { name: '스키장 렌털숍', icon: 'building', v: 'distinct', ask: '스키장 지점은 시내 지점과 주말·날씨 흐름이 완전히 다릅니다.' },
+    ],
+    variants: {
+      sparse: { note: '새 지역 자료가 아직 적습니다(3주치). 흐름은 기존 지역과 비슷합니다.', pf: { keep: { new: [17.2, 17.9], old: [10.6, 11.0] }, common: { new: [11.9, 12.4], old: [11.6, 12.1] }, separate: { new: [13.9, 14.8], old: [10.6, 11.0] } } },
+      distinct: { note: '새 지역은 요일·날씨에 따른 흐름이 기존 지역과 크게 다릅니다. 자료는 충분합니다.', pf: { keep: { new: [19.5, 20.3], old: [10.6, 11.0] }, common: { new: [13.1, 13.6], old: [12.0, 12.6] }, separate: { new: [11.7, 12.2], old: [10.6, 11.0] } } },
+    },
+    quality: () => '새 지역 MAE ≤ 13, 기존 지역 MAE ≤ 13.5 (독립 시험)',
+    steps: [
+      { id: 'G1', name: '특징 설계 연구', prep: 'routine', area: 'data', research: 'R-D04', node: 'R-D04', icon: 'flask', terms: ['G07'] },
+      { id: 'G2', name: '새 지역 자료 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['G26'],
+        choice: { q: c => `기존 지역 모델이 새 지역에서 얼마나 틀릴지 모릅니다. ${V(c).note} 어떻게 대응할까요?`, groups: [{ key: 'way', options: [
+          { id: 'keep', label: '기존 모델 그대로', desc: '추가 학습 없이 검증·시험만 합니다. 가장 쌉니다.' },
+          { id: 'common', label: '공통 모델 + 지역 특징', desc: '두 지역 자료를 합치고 지역 특징을 넣어 한 모델로 학습합니다. 정제 12DU + 학습 16DU.' },
+          { id: 'separate', label: '지역별 모델 따로', desc: '새 지역 전용 모델을 하나 더 만듭니다. 정제 12DU + 학습 16DU × 2.' },
+        ] }], hint: '새 지역 자료가 적으면 따로 만든 모델은 배울 자료가 부족합니다. 흐름이 아주 다르면 한 모델로 두 지역을 함께 맞히기 어렵습니다.' } },
+      { id: 'G3', name: '지역 자료 정제', du: 12, icon: 'wrench', when: c => c.ch.way !== 'keep',
+        result: (c, s) => { addData(s, `${c.id}·지역표@2`, `${c.client} 두 지역 판매표 · 지역 특징 추가 · 원본 @1 보존`); return '두 지역 자료를 같은 기준으로 맞췄습니다.'; } },
+      { id: 'G4', name: '모델 학습', du: c => (c.ch.way === 'separate' ? 32 : 16), icon: 'model', when: c => c.ch.way !== 'keep', result: () => '학습을 마치고 체크포인트를 저장했습니다.' },
+      { id: 'G5', name: '두 지역 검증', du: 4, icon: 'eval',
+        result: (c, s) => { const p = V(c).pf[c.ch.way]; addModel(s, { id: `${c.id}-${c.ch.way}@${c.attempt}`, c: c.id, name: WAY[c.ch.way], kind: 'metric', m: { val: { new: p.new[0], old: p.old[0] } } }); return `검증: 새 지역 MAE ${p.new[0]} · 기존 지역 MAE ${p.old[0]}`; } },
+      { id: 'G6', name: '독립 시험', du: 4, icon: 'eval', terms: ['G30'],
+        result: (c, s) => { const p = V(c).pf[c.ch.way]; model(s, `${c.id}-${c.ch.way}@${c.attempt}`).m.test = { new: p.new[1], old: p.old[1] }; },
+        gate: c => { const p = V(c).pf[c.ch.way], miss = [p.new[1] > 13 && '새 지역', p.old[1] > 13.5 && '기존 지역'].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: 새 지역 MAE ${p.new[1]} · 기존 지역 MAE ${p.old[1]} (기준 ≤ 13, ≤ 13.5)`); } },
+      { id: 'G7', name: '배포 적합성 검사', du: 4, icon: 'server', result: c => `서비스 메모리 ${c.mem}GB, 요청당 ${c.supr}SU로 실행 가능합니다.` },
+      { id: 'G8', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
+    ],
+  },
+
+  // ── v0.3 이상 감지 (CT05 계열, CH02): 선형·트리·작은 신경망, 신경망은 체크포인트 선택 (PF02·PF03 형식 가안) ──
+  // pf: [검증 [TP, FP], 독립 [TP, FP]], 이상 100 · 정상 900. overfit은 학습 곡선의 검증 손실 악화 계수 (17 §8.2)
+  mlp: {
+    kind: '이상 감지', icon: 'alert', base: 1500, demand: 12, price: 0.40, supr: 1, mem: 0.8, term: 1440, deadline: 480, reqDeadline: 30, retryFrom: 'N1', curve: true,
+    unlock: s => !!s.nodes['R-E03'],
+    metrics: [{ k: 'recall', label: '이상 찾음(recall)', limit: 0.85, d: 2 }, { k: 'fpr', label: '정상 오탐률', low: true, limit: 0.10, d: 3 }],
+    clients: [
+      { name: '공장 진동 센서', icon: 'factory', v: 'mixed', ask: '설비 진동이 이상해지기 전에 알려 주세요. 놓치면 설비가 멈춥니다.' },
+      { name: '냉동 창고', icon: 'truck', v: 'complex', ask: '온도·습도·문 열림이 함께 얽혀 이상이 생깁니다. 이상 상황을 잡아 주세요.' },
+      { name: '정수기 관리 업체', icon: 'building', v: 'small', ask: '기록이 많지 않은 정수기들의 고장 징후를 잡아 주세요.' },
+      { name: '양식장 수질 센서', icon: 'factory', v: 'complex', ask: '수온·산소·먹이 양이 함께 바뀔 때 이상이 생깁니다. 미리 알려 주세요.' },
+    ],
+    variants: {
+      mixed: { note: '여러 센서 값이 비교적 단순하게 섞여 있습니다.', overfit: 0.06, pf: { linear: [[72, 70], [70, 72]], tree: [[88, 70], [87, 80]], z1: [[80, 55], [78, 60]], z3: [[91, 66], [90, 72]], z5: [[93, 95], [84, 110]] } },
+      complex: { note: '센서 사이 상호작용이 강해 직선이나 나무 규칙으로는 경계를 긋기 어렵습니다.', overfit: 0.06, pf: { linear: [[60, 80], [58, 84]], tree: [[84, 78], [82, 85]], z1: [[79, 60], [77, 64]], z3: [[90, 68], [89, 74]], z5: [[92, 90], [85, 104]] } },
+      small: { note: '기록이 적어 큰 모델이 훈련 자료에 쉽게 맞춰집니다.', overfit: 0.14, pf: { linear: [[74, 75], [72, 78]], tree: [[88, 72], [86, 79]], z1: [[80, 70], [78, 74]], z3: [[90, 85], [85, 100]], z5: [[94, 120], [80, 140]] } },
+    },
+    quality: () => '이상 recall ≥ 0.85, 정상 오탐률 ≤ 0.10 (이상 100 · 정상 900건 독립 시험), 메모리 ≤ 8GB',
+    steps: [
+      { id: 'N1', name: '고객 자료 준비', prep: 'routine', area: 'data', icon: 'data', terms: ['G42', 'tree'],
+        choice: { q: c => `${V(c).note} 어떤 모델 계열로 갈까요?`, groups: [{ key: 'fam', options: [
+          { id: 'linear', label: '선형 분류', desc: '추가 연구 없이 바로. 학습 8DU.' },
+          { id: 'tree', label: '트리·부스팅', desc: '표 자료에 강한 규칙 묶음. 연구 2개 + 학습 24DU (CPU).' },
+          { id: 'mlp', label: '작은 신경망(MLP)', desc: '연구 3~4개 + 학습 96DU. GPU가 있으면 가속. 학습 뒤 체크포인트를 고릅니다.' },
+        ] }], hint: '센서 사이 관계가 복잡하면 신경망이 유리하고, 자료가 적으면 신경망은 훈련 자료에 쉽게 맞춰집니다. 직선 경계로는 대개 놓침이 많습니다.' } },
+      { id: 'N2', name: '특징 설계 연구', prep: 'routine', area: 'data', research: 'R-D04', node: 'R-D04', icon: 'flask', when: c => c.ch.fam === 'tree' },
+      { id: 'N3', name: '트리·부스팅 연구', prep: 'routine', area: 'model', research: 'R-A03', node: 'R-A03', icon: 'flask', when: c => c.ch.fam === 'tree', terms: ['tree'] },
+      { id: 'N4', name: '역전파 기초 연구', prep: 'routine', area: 'model', research: 'R-T03', node: 'R-T03', icon: 'flask', when: c => c.ch.fam === 'mlp' },
+      { id: 'N5', name: '다층 신경망 연구', prep: 'routine', area: 'model', research: 'R-A04', node: 'R-A04', icon: 'flask', when: c => c.ch.fam === 'mlp', terms: ['G42'] },
+      { id: 'N6', name: '정칙화·조기 종료 연구', prep: 'routine', area: 'model', research: 'R-T06', node: 'R-T06', icon: 'flask', when: c => c.ch.fam === 'mlp', terms: ['G22', 'early'] },
+      { id: 'N7', name: '학습 가속기 운용 연구', prep: 'routine', area: 'ops', research: 'R-H01', node: 'R-H01', icon: 'flask', when: (c, s) => c.ch.fam === 'mlp' && hasGpu(s), terms: ['GPU'] },
+      { id: 'N8', name: '센서 자료 정제', du: 12, icon: 'wrench' },
+      { id: 'N9', name: '모델 학습', du: c => ({ linear: 8, tree: 24, mlp: 96 })[c.ch.fam], accel: c => c.ch.fam === 'mlp', icon: 'model',
+        result: c => (c.ch.fam === 'mlp' ? '학습 진행 1·3·5 지점에서 체크포인트를 저장했습니다.' : '학습을 마치고 체크포인트를 저장했습니다.') },
+      { id: 'N10', name: '검증 평가', du: 8, icon: 'eval',
+        result: (c, s) => { for (const k of cands(c)) addModel(s, { id: `${c.id}-${k}@${c.attempt}`, c: c.id, name: FAM[k], kind: 'metric', m: { val: rf(V(c).pf[k][0]) } });
+          return c.ch.fam === 'mlp' ? '체크포인트 3개의 검증 결과와 학습 곡선을 만들었습니다.' : '검증 자료의 놓침·오탐을 셌습니다.'; } },
+      { id: 'N11', name: '체크포인트 선택', icon: 'model', when: c => c.ch.fam === 'mlp', terms: ['early', 'G23'],
+        choice: { q: '어느 지점의 체크포인트를 독립 시험에 낼까요? 결과 보드의 학습 곡선을 보세요.', groups: [{ key: 'ck', options: c => ['z1', 'z3', 'z5'].map(k => ({ id: k, label: FAM[k], desc: `검증 ${descRF(rf(V(c).pf[k][0]))}` })) }],
+          hint: '훈련 손실은 계속 내려가도 검증 손실이 다시 오르기 시작하면, 그 뒤는 훈련 자료에만 맞춰지는 중일 수 있습니다.' } },
+      { id: 'N12', name: '독립 시험', du: 8, icon: 'eval', terms: ['G30', 'FPR'],
+        result: (c, s) => { model(s, `${c.id}-${ckOf(c)}@${c.attempt}`).m.test = rf(V(c).pf[ckOf(c)][1]); },
+        gate: c => { const r = rf(V(c).pf[ckOf(c)][1]), miss = [r.recall < 0.85 && 'recall', r.fpr > 0.10 && '오탐률'].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: ${descRF(r)} (기준 recall ≥ 0.85, 오탐률 ≤ 0.10)`); } },
+      { id: 'N13', name: '배포 검사', du: 4, icon: 'server', result: c => `서비스 메모리 ${c.mem}GB, 현장 장치 8GB 안에서 실행 가능합니다.` },
+      { id: 'N14', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
+    ],
+  },
+
+  // ── v0.3 이미지 분류 (CT06 계열, CH02 비전 진입): CNN, GPU 서비스 (PF07 형식 가안) ──
+  vision: {
+    kind: '이미지 분류', icon: 'camera', base: 1700, demand: 8, price: 0.75, supr: 3, mem: 4, needsGpu: true, term: 1440, deadline: 480, reqDeadline: 60, retryFrom: 'V5',
+    unlock: s => hasGpu(s),
+    metrics: [{ k: 'acc', label: '전체 정확도', limit: 0.85, d: 2 }, { k: 'worst', label: '가장 낮은 그룹', limit: 0.75, d: 2 }],
+    clients: [
+      { name: '물류센터 재고 코드', icon: 'truck', v: 'camera', ask: '수기로 쓴 재고 코드를 사진으로 읽어 분류해 주세요. 지점마다 카메라 기종이 다릅니다.' },
+      { name: '약국 처방전 분류', icon: 'shield', v: 'lighting', ask: '처방전 사진을 종류별로 나눠 주세요. 약국마다 조명이 제각각입니다.' },
+      { name: '중고서점 책 분류', icon: 'book', v: 'camera', ask: '책 표지 사진으로 분야를 나눠 주세요. 직원마다 쓰는 휴대폰이 다릅니다.' },
+    ],
+    variants: {
+      camera: { note: '사진의 70%가 한 기종 카메라에서 나왔습니다.', pf: { asis: { acc: [0.90, 0.89], worst: [0.66, 0.62] }, aug: { acc: [0.89, 0.88], worst: [0.76, 0.72] }, balance: { acc: [0.90, 0.88], worst: [0.82, 0.80] } } },
+      lighting: { note: '카메라 기종은 고르지만 조명 차이가 큽니다.', pf: { asis: { acc: [0.88, 0.86], worst: [0.70, 0.68] }, aug: { acc: [0.89, 0.87], worst: [0.80, 0.78] }, balance: { acc: [0.90, 0.88], worst: [0.82, 0.80] } } },
+    },
+    quality: () => '전체 정확도 ≥ 0.85, 가장 낮은 카메라·조명 그룹 ≥ 0.75 (그룹별 독립 시험), GPU 장비에서 서비스',
+    steps: [
+      { id: 'V1', name: '역전파 기초 연구', prep: 'routine', area: 'model', research: 'R-T03', node: 'R-T03', icon: 'flask' },
+      { id: 'V2', name: '다층 신경망 연구', prep: 'routine', area: 'model', research: 'R-A04', node: 'R-A04', icon: 'flask', terms: ['G42'] },
+      { id: 'V3', name: 'CNN·시각 입력 연구', prep: 'routine', area: 'model', research: 'R-V01', node: 'R-V01', icon: 'flask', terms: ['G43'] },
+      { id: 'V4', name: '학습 가속기 운용 연구', prep: 'routine', area: 'ops', research: 'R-H01', node: 'R-H01', icon: 'flask', when: (c, s) => hasGpu(s), terms: ['GPU'] },
+      { id: 'V5', name: '사진 자료 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['G26'],
+        choice: { q: c => `${V(c).note} 학습 사진을 어떻게 준비할까요?`, groups: [{ key: 'img', options: [
+          { id: 'asis', label: '받은 사진 그대로', desc: '전처리 16DU. 가장 빠릅니다.' },
+          { id: 'aug', label: '증강(회전·밝기 변화)', desc: '있는 사진을 변형해 늘립니다. +4DU. 새 원본이 생기는 것은 아닙니다.' },
+          { id: 'balance', label: '기종·조명별 사진 보완', desc: '부족한 그룹의 실제 사진을 더 모으고 라벨을 검수합니다. +12DU.' },
+        ] }], hint: '평균 정확도가 높아도 특정 카메라·조명 그룹에서 크게 틀릴 수 있습니다. 증강은 밝기 차이에는 도움이 되지만 없는 기종의 특성을 만들어 주지는 못합니다.' } },
+      { id: 'V6', name: '라벨 검수·전처리', du: c => 16 + ({ asis: 0, aug: 4, balance: 12 })[c.ch.img], icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·사진@${c.attempt + 1}`, `${c.client} 사진 · ${IMG[c.ch.img]} · 촬영 그룹별 분할 · 원본 @1 보존`); return '촬영 그룹이 훈련과 시험에 섞이지 않게 나눴습니다.'; } },
+      { id: 'V7', name: 'CNN 학습', du: 120, accel: true, icon: 'model', result: () => '학습을 마치고 체크포인트를 저장했습니다.' },
+      { id: 'V8', name: '그룹별 검증', du: 8, icon: 'eval',
+        result: (c, s) => { const p = V(c).pf[c.ch.img]; addModel(s, { id: `${c.id}-${c.ch.img}@${c.attempt}`, c: c.id, name: `CNN · ${IMG[c.ch.img]}`, kind: 'metric', m: { val: { acc: p.acc[0], worst: p.worst[0] } } });
+          return `검증: 전체 정확도 ${p.acc[0]} · 가장 낮은 그룹 ${p.worst[0]}`; } },
+      { id: 'V9', name: '독립 시험', du: 8, icon: 'eval', terms: ['G30'],
+        result: (c, s) => { const p = V(c).pf[c.ch.img]; model(s, `${c.id}-${c.ch.img}@${c.attempt}`).m.test = { acc: p.acc[1], worst: p.worst[1] }; },
+        gate: c => { const p = V(c).pf[c.ch.img], miss = [p.acc[1] < 0.85 && '전체', p.worst[1] < 0.75 && '가장 낮은 그룹'].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: 전체 정확도 ${p.acc[1]} · 가장 낮은 그룹 ${p.worst[1]} (기준 ≥ 0.85, ≥ 0.75)`); } },
+      { id: 'V10', name: '배포 검사', du: 4, icon: 'server', result: c => `GPU 메모리 ${c.mem}GB, 요청당 ${c.supr}SU로 실행 가능합니다.` },
+      { id: 'V11', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
+    ],
+  },
 };
 const thresholds = c => (c.ch.data === 'sup' ? ['sup'] : ['strict', 'low']);
+const WAY = { keep: '기존 모델 그대로', common: '공통 모델 + 지역 특징', separate: '지역별 모델 따로' };
+const IMG = { asis: '받은 사진 그대로', aug: '증강', balance: '기종·조명별 보완' };
+export const FAM = { linear: '선형 분류', tree: '트리·부스팅', z1: '신경망 · 이른 지점(1)', z3: '신경망 · 중간 지점(3)', z5: '신경망 · 끝까지(5)' };
+const cands = c => (c.ch.fam === 'mlp' ? ['z1', 'z3', 'z5'] : [c.ch.fam]);
+const ckOf = c => (c.ch.fam === 'mlp' ? c.ch.ck : c.ch.fam);
+const rf = ([tp, fp]) => ({ recall: tp / 100, fpr: fp / 900 });
+const descRF = r => `recall ${r.recall.toFixed(2)} · 오탐률 ${r.fpr.toFixed(3)}`;
 
 // 이야기 계약 3개: 카탈로그05의 보수·수요를 그대로 쓴다. 이후는 의뢰 게시판이 생성.
+const done = (s, id) => !!s.c[id] && s.c[id].state === 'done';
 export const STORY = {
-  CT01: { tpl: 'reg', client: 0, reward: 1000, demand: 6 },
-  CT03: { tpl: 'clean', client: 0, reward: 1200 },
-  CT02: { tpl: 'cls', client: 0, reward: 1600, demand: 8 },
+  CT01: { tpl: 'reg', client: 0, reward: 1000, demand: 6, after: () => true },
+  CT03: { tpl: 'clean', client: 0, reward: 1200, after: s => done(s, 'CT01') },
+  CT02: { tpl: 'cls', client: 0, reward: 1600, demand: 8, after: s => done(s, 'CT01') },
+  CT04: { tpl: 'region', client: 0, reward: 3200, demand: 10, after: s => done(s, 'CT02') && done(s, 'CT03') },
+  CT05: { tpl: 'mlp', client: 0, reward: 4800, demand: 12, after: s => done(s, 'CT04') },
+  CT06: { tpl: 'vision', client: 0, reward: 4800, demand: 8, after: s => done(s, 'CT05') && hasGpu(s) },
 };
 
 export const GLOSSARY = [
@@ -215,4 +365,12 @@ export const GLOSSARY = [
   ['DU', '데이터 작업 단위', 'DU', '전처리·작은 학습·평가의 가상 작업량.', 'H00은 1분에 1DU 처리.', '실제 장비의 처리 시간 예측이 아님.'],
   ['SU', '서비스 작업 단위', 'SU', '고객 요청 한 건을 처리하는 가상 작업량.', '서비스 용량 = 명목 SU × 0.675 × 예약률.', '실제 tokens/s 측정값이 아님.'],
   ['reserve', '예비금', 'Reserve', '운영을 멈추지 않으려고 남겨 두는 현금.', 'max(300C, 60분 × 필수 운영비). 아래로 내려가면 연구 작업이 멈춤.', '돈을 쓰지 않는 무료 자원이 아님.'],
+  ['G22', '정칙화', 'Regularization', '일반화 등을 위해 학습에 제약을 주는 방법들.', '조기 종료·체크포인트 선택으로 과적합을 줄임.', '모든 설정에서 성능을 보장하지 않음.'],
+  ['G26', '분포 변화', 'Distribution shift', '학습·평가·서비스 자료의 특성이 달라지는 현상.', '새 지역·새 촬영 환경에서 기존 모델이 흔들림.', '기존 평가가 영원히 같은 의미를 갖지 않음.'],
+  ['G42', 'MLP(다층 신경망)', 'Multi-layer perceptron', '여러 선형 변환과 비선형 변환을 쌓은 신경망.', '이상 감지의 신경망 경로.', 'Transformer와 무관한 옛 기술로 사라지는 것은 아님.'],
+  ['G43', 'CNN', 'Convolutional neural network', '합성곱으로 이미지의 국소 구조를 처리하는 신경망 계열.', '이미지 분류 의뢰.', '모든 이미지 모델이 CNN인 것은 아님.'],
+  ['tree', '트리·부스팅', 'Gradient boosted trees', '여러 결정 규칙 나무를 더해 예측하는 모델.', '표 자료 이상 감지의 CPU 경로.', '신경망보다 항상 못하거나 낫지 않음. 자료에 따라 다름.'],
+  ['FPR', '오탐률', 'False positive rate', '실제 정상 중 이상이라고 잘못 판단한 비율.', '이상 감지 기준 ≤ 0.10.', '정밀도(precision)와 분모가 다름.'],
+  ['GPU', 'GPU 가속', 'Accelerator', '행렬 계산이 많은 학습을 빠르게 하는 장치.', '연구 "학습 가속기 운용" 뒤 신경망·CNN 학습이 빨라짐. 자료 정제·평가는 CPU.', 'GPU를 사도 모든 작업이 같은 배수로 빨라지지 않음.'],
+  ['early', '체크포인트 선택', 'Early stopping', '검증 결과가 가장 좋았던 학습 지점의 모델을 고르는 방법.', '신경망 경로에서 1·3·5 지점 중 선택.', '훈련 손실이 가장 낮은 지점이 가장 좋은 모델은 아님.'],
 ];
