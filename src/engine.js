@@ -1,5 +1,5 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.2.1';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.2.2';
 
 const EPS = 1e-9;
 const ok = { ok: true };
@@ -8,7 +8,7 @@ const no = reason => ({ ok: false, reason });
 export function newGame(now = 0, seed = 1) {
   const s = {
     v: 2, content: CONTENT_VERSION, rev: 0, t: 0, wall: now, frac: 0, lab: 'ACTIVE', cash: 1000, name: '', fastSim: false, seed, gen: 0, delivered: 0,
-    devices: [{ id: 'd1', type: 'H00', ready: true }], staff: [{ id: 'p1', role: 'founder' }], uid: 1,
+    devices: [{ id: 'd1', type: 'H00', no: 1, ready: true }], staff: [{ id: 'p1', role: 'founder' }], uid: 1,
     jobs: [], nodes: {}, c: {}, models: [], data: [], paid: [], log: [], logK: 0, ev: [],
     stats: { rev: 0, cost: 0, served: 0, expired: 0 },
   };
@@ -53,6 +53,20 @@ export const qOf = (ch, c) => fn(ch.q, c);
 export const duOf = (st, c) => fn(st.du, c);
 export const skipped = (s, st) => !!(st.research && s.nodes[st.research]);
 export const svcShare = (s, id) => Object.values(s.c).reduce((a, c) => a + (c.svc && c.svc.dev === id ? c.svc.share : 0), 0);
+export const devName = (d, short = false) => `${short ? (d.type === 'H00' ? 'SBC' : '미니PC') : HW[d.type].name} #${d.no}`;
+
+// 서비스 자동 배치 (mvp): 기본 25%, 수요를 못 채우면 필요한 만큼 올림. 남은 처리 용량(명목 SU × 남은 비율)이 가장 큰 장비.
+// 예: SBC 50%·미니PC 50%가 비어 있으면 미니PC에 25%. 넣을 자리가 없으면 null.
+export function autoPlace(s, c) {
+  const step = v => Math.floor(v * 20 + EPS) / 20;
+  const opts = s.devices.filter(d => d.ready).map(d => {
+    const free = step(1 - svcShare(s, d.id)), need = Math.ceil(((c.demand * c.supr) / (HW[d.type].su * EFF)) * 20 - EPS) / 20, want = Math.max(0.25, need);
+    return { d, free, want, fits: free >= want - EPS, room: HW[d.type].su * free };
+  }).filter(o => o.free >= 0.05);
+  const pool = opts.some(o => o.fits) ? opts.filter(o => o.fits) : opts;   // 다 들어갈 곳이 없으면 남은 만큼만
+  const best = pool.sort((a, b) => b.room - a.room || b.free - a.free)[0];   // 용량이 같으면 남은 비율이 큰 쪽
+  return best ? { dev: best.d.id, share: best.fits ? best.want : best.free } : null;
+}
 export const offers = s => Object.values(s.c).filter(c => c.state === 'offer');
 export const active = s => Object.values(s.c).filter(c => c.state === 'active');
 export const needsChoice = c => { const st = stepOf(c); return c.state === 'active' && !c.fail && !!st && !!st.choice && !c.made[st.id]; };
@@ -136,7 +150,7 @@ function deliver(s, c) {
 
 function finish(s, j) {
   s.jobs.splice(s.jobs.indexOf(j), 1);
-  if (j.kind === 'install') { dev(s, j.target).ready = true; log(s, `${HW[dev(s, j.target).type].name} 설치·검증 완료`); return; }
+  if (j.kind === 'install') { dev(s, j.target).ready = true; log(s, `${devName(dev(s, j.target))} 설치·검증 완료`); return; }
   const c = s.c[j.cid];
   complete(s, c, stepOf(c));
   ev(s, 'job_complete', { cid: c.id, sid: j.sid });
@@ -285,11 +299,11 @@ const CMD = {
     if (s.lab === 'SUSPENDED') return no('재정 정지 중에는 구매할 수 없습니다.');
     const need = hw.price + reserve(s, hw.idle);
     if (s.cash < need) return no(`구매 후 예비금을 남기려면 ${Math.ceil(need).toLocaleString()}C가 필요합니다.`);
-    const id = 'd' + s.uid++;
+    const id = 'd' + s.uid++, d = { id, type, no: Math.max(0, ...s.devices.filter(x => x.type === type).map(x => x.no || 0)) + 1, ready: false };
     s.cash -= hw.price;
-    s.devices.push({ id, type, ready: false });
-    s.jobs.push({ id: 'j' + s.uid++, kind: 'install', area: 'ops', name: `${hw.name} 설치·검증`, target: id, base: 1, left: 60, total: 60, who: null, block: null });
-    log(s, `${hw.name} 구매 (${hw.price.toLocaleString()}C). 설치·검증 1분이 필요합니다.`);
+    s.devices.push(d);
+    s.jobs.push({ id: 'j' + s.uid++, kind: 'install', area: 'ops', name: `${devName(d)} 설치·검증`, target: id, base: 1, left: 60, total: 60, who: null, block: null });
+    log(s, `${devName(d)} 구매 (${hw.price.toLocaleString()}C). 설치·검증 1분이 필요합니다.`);
     ev(s, 'buy', { type });
   },
   sell(s, { id }) {
@@ -302,7 +316,7 @@ const CMD = {
     s.devices.splice(s.devices.indexOf(d), 1);
     const gain = HW[d.type].price * SELL_RATE;
     s.cash += gain;
-    log(s, `${HW[d.type].name} 매각 (+${gain.toLocaleString()}C)`);
+    log(s, `${devName(d)} 매각 (+${gain.toLocaleString()}C)`);
     ev(s, 'recovery_action', { sell: d.type });
   },
   hire(s, { role }) {
@@ -333,7 +347,7 @@ const CMD = {
     if (!v || !d || !d.ready) return no('옮길 수 없습니다.');
     if (svcShare(s, to) + v.share > 1 + EPS) return no('대상 장비의 예약 합이 100%를 넘습니다.');
     v.dev = to;
-    log(s, `${s.c[cid].client} 서비스를 ${HW[d.type].name}로 옮겼습니다.`);
+    log(s, `${s.c[cid].client} 서비스를 ${devName(d)}(으)로 옮겼습니다.`);
   },
   endService(s, { cid }) {
     const c = s.c[cid];

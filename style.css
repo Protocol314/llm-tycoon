@@ -222,3 +222,30 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 #toast.show { display: block; }
 @media (min-width: 760px) { #toast { top: 64px; bottom: auto; left: auto; right: 16px; width: 380px; box-shadow: 0 4px 16px rgb(0 0 0 / .15); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* v0.2.2: 장비별 접기, 분리된 구매 영역, 의뢰별 묶음, 큰 연구소 그림 */
+@media (min-width: 1180px) { .app { grid-template-columns: 360px minmax(0, 1fr) 340px; } }
+.scene .lbl { font-size: 8.5px; } .scene .lbl-b { font-size: 9px; }
+.scene .tile-t { fill: var(--text); font-size: 7.5px; font-weight: 600; } .scene .tile-n { fill: var(--muted); font-size: 7.5px; }
+.dev-list { display: grid; gap: 6px; }
+.dev-item, .group { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.dev-item > summary, .group > summary { list-style: none; display: flex; gap: 10px; align-items: center; padding: 8px 10px; cursor: pointer; min-height: 52px; }
+.dev-item > summary::-webkit-details-marker, .group > summary::-webkit-details-marker { display: none; }
+.dev-item .grow, .group .grow { flex: 1; min-width: 0; display: block; }
+.dev-title { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.dev-item .alloc { display: flex; }
+.chev { width: 18px; height: 18px; color: var(--muted); transition: transform .12s ease-out; }
+details[open] > summary .chev { transform: rotate(180deg); }
+.dev-body, .group-body { padding: 0 10px 10px; border-top: 1px solid var(--border); }
+.dev-body > p:first-child { margin-top: 8px; }
+.svc-list { list-style: none; margin: 0; padding: 0; }
+.svc-list li { padding: 8px 0; border-bottom: 1px dashed var(--border); }
+.svc-list .row { margin-top: 4px; }
+.danger-zone { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 10px; padding-top: 10px; }
+.shop { border: 1px dashed var(--border); border-radius: 10px; padding: 10px; }
+.group { margin-bottom: 8px; }
+.group-body .list { margin-top: 6px; }
+.scene .tile-t, .scene .tile-n { font-size: 8.5px; }
+.scene-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 10px; }
+.sec .scene-btn + p { margin: 4px 0 0; }
+#scene-dlg { width: min(960px, calc(100vw - 24px)); }
