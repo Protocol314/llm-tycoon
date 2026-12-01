@@ -1,7 +1,7 @@
-// 콘텐츠 정의 — 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
+// 콘텐츠 정의 - 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
 // 실행 중에는 바꾸지 않는다. 의뢰 인스턴스는 상태에 저장하고, 단계·판정 함수는 여기 틀(TEMPLATES)에서 찾는다.
 export const CONTENT_VERSION = 'mvp-0.2';
-export const EFF = 0.675;          // kernel .75 × io .90 — SU에만 적용 (09 §5, 26 §3)
+export const EFF = 0.675;          // kernel .75 × io .90 - SU에만 적용 (09 §5, 26 §3)
 export const OFFLINE_CAP = 86400;  // 24시간 (17 §10)
 export const SELL_RATE = 0.5;      // mvp: 매각가 = 구매가 50%
 export const BOARD_SIZE = 3;       // mvp: 첫 납품 뒤 항상 유지하는 제안 수
@@ -19,7 +19,7 @@ export const ROLES = {
 export const AREA = { data: '자료', model: '모델', ops: '운영' };
 export const PREP = { brief: 2, routine: 5 };
 
-// 연구 노드 — 화면 순서는 28 §4.1: 해결할 문제 → 바꿀 수 있는 것 → 대가 → 완료 증거 → 기술 이름
+// 연구 노드 - 화면 순서는 28 §4.1: 해결할 문제 → 바꿀 수 있는 것 → 대가 → 완료 증거 → 기술 이름
 export const NODES = {
   'R-D01': { name: '자료 살펴보기', pre: [], prep: 'brief', problem: '무엇이 입력이고 무엇을 맞혀야 하는지 아직 모릅니다.', unlock: '입력·정답·단위 표시', cost: '자료 내용과 수집 비용 비교', evidence: '데이터 카드와 오류 후보 기록' },
   'R-D02': { name: '데이터 분할', pre: ['R-D01'], prep: 'brief', problem: '같은 자료로 학습하고 채점하면 점수를 믿을 수 없습니다.', unlock: '훈련·검증·시험 분리', cost: '자료를 남겨 둘 비용과 평가 신뢰', evidence: '분할 정책과 그룹 ID 저장' },
@@ -74,10 +74,10 @@ export const TEMPLATES = {
           { id: 'random', label: '날짜를 섞어 무작위 분할', desc: '구간마다 요일이 고르게 섞입니다.',
             blocked: '고객은 “다음 날”을 예측합니다. 날짜를 섞으면 미래 날짜가 훈련에 들어가 검증 점수가 실제보다 좋아 보입니다.' },
         ] }], hint: '고객이 실제로 모델을 쓰는 순간에는 어떤 날짜의 자료만 가지고 있을까요?' },
-        result: (c, s) => { addData(s, `${c.id}·판매표@1/time-split`, `${c.client} 판매표 · 시간 분할: 훈련 d01–d08 · 검증 d09–d10 · 납품 시험 봉인`); return '분할을 고정했습니다. 납품 시험 정답은 승인 전까지 열지 않습니다.'; } },
+        result: (c, s) => { addData(s, `${c.id}·판매표@1/time-split`, `${c.client} 판매표 · 시간 분할: 훈련 d01~d08 · 검증 d09~d10 · 납품 시험 봉인`); return '분할을 고정했습니다. 납품 시험 정답은 승인 전까지 열지 않습니다.'; } },
       { id: 'R3', name: '기준선 연구', prep: 'brief', area: 'model', research: 'R-E01', icon: 'flask', terms: ['G08'] },
       { id: 'R4', name: '평균 기준선 평가', du: 0.5, node: 'R-E01', icon: 'eval',
-        result: (c, s) => { const p = V(c).pf.base; addModel(s, { id: `${c.id}-baseline`, c: c.id, name: '평균 기준선', kind: 'reg', base: true, m: { train: p[0], val: p[1], test: p[2] } }); return `검증 MAE ${p[1]} — 하루 평균 ${p[1]}개를 틀립니다.`; } },
+        result: (c, s) => { const p = V(c).pf.base; addModel(s, { id: `${c.id}-baseline`, c: c.id, name: '평균 기준선', kind: 'reg', base: true, m: { train: p[0], val: p[1], test: p[2] } }); return `검증 MAE ${p[1]} - 하루 평균 ${p[1]}개를 틀립니다.`; } },
       { id: 'R5', name: '회귀 연구', prep: 'brief', area: 'model', research: 'R-A01', icon: 'flask' },
       { id: 'R6', name: '회귀 후보 학습', du: c => 2 * c.ch.preset.length, icon: 'model', terms: ['G05', 'MAE'],
         choice: { q: '어떤 입력으로 회귀 후보를 만들까요? 둘 다 고르면 학습 작업이 두 배입니다.', multi: true, groups: [{ key: 'preset', options: [
@@ -96,7 +96,7 @@ export const TEMPLATES = {
         choice: { q: '납품 시험에 낼 후보를 고르세요. 시험 결과는 제출 뒤에 공개됩니다.', groups: [{ key: 'release', options: c => c.ch.preset.map(p => ({ id: p, label: PRESET[p], desc: `훈련 MAE ${V(c).pf[p][0]} · 검증 MAE ${V(c).pf[p][1]}` })) }],
           hint: '훈련 오차와 검증 오차의 차이가 크면 새 기간에서 더 흔들릴 수 있습니다.' } },
       { id: 'R11', name: '독립 납품 시험', du: 0.5, icon: 'eval', terms: ['G30'],
-        gate: c => { const v = V(c).pf[c.ch.release][2], b = V(c).pf.base[2]; return pass(v <= 13 && v < b, `납품 시험 MAE ${v} ${v <= 13 && v < b ? '— 통과' : '— 미달'} (기준 ≤ 13, 기준선 ${b})`); },
+        gate: c => { const v = V(c).pf[c.ch.release][2], b = V(c).pf.base[2]; return pass(v <= 13 && v < b, `납품 시험 MAE ${v}: ${v <= 13 && v < b ? '통과' : '미달'} (기준 ≤ 13, 기준선 ${b})`); },
         result: (c, s) => { model(s, `${c.id}-${c.ch.release}@${c.attempt}`).m.test = V(c).pf[c.ch.release][2]; } },
       { id: 'R12', name: '배포 적합성 검사', du: 0.5, node: 'R-O01', icon: 'server', result: c => `서비스 메모리 ${c.mem}GB, 요청당 ${c.supr}SU로 실행 가능합니다.` },
       { id: 'R13', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true,
@@ -104,7 +104,7 @@ export const TEMPLATES = {
     ],
   },
 
-  // ── 분류 (CT02 계열, PF02) — [검증 TP, FP, 독립 TP, FP], 양성 100 · 음성 900 ──
+  // ── 분류 (CT02 계열, PF02) - [검증 TP, FP, 독립 TP, FP], 양성 100 · 음성 900 ──
   cls: {
     kind: '분류', icon: 'filter', base: 900, demand: 7, price: 0.20, supr: 2, mem: 0.9, term: 1440, deadline: 240, reqDeadline: 30, retryFrom: 'C4',
     clients: [
@@ -137,7 +137,7 @@ export const TEMPLATES = {
           hint: '검증 점수가 기준에 아주 가까우면 처음 보는 시험 자료에서 기준 아래로 내려갈 수 있습니다.' } },
       { id: 'C8', name: '독립 시험', du: 1, icon: 'eval',
         gate: c => { const r = conf(V(c).pf[c.ch.th][2], V(c).pf[c.ch.th][3]), k = V(c).crit, miss = [r.recall < k.recall && 'recall', r.precision < k.precision && 'precision'].filter(Boolean);
-          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'} · ${descConf(r)} — 기준 recall ≥ ${k.recall}, precision ≥ ${k.precision}`); },
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'} · ${descConf(r)} · 기준 recall ≥ ${k.recall}, precision ≥ ${k.precision}`); },
         result: (c, s) => { model(s, `${c.id}-${c.ch.data}@${c.attempt}`).m['test_' + c.ch.th] = conf(V(c).pf[c.ch.th][2], V(c).pf[c.ch.th][3]); } },
       { id: 'C9', name: '배포 검사', du: 1, icon: 'server', result: c => `서비스 메모리 ${c.mem}GB, 요청당 ${c.supr}SU로 실행 가능합니다.` },
       { id: 'C10', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true,
@@ -159,13 +159,13 @@ export const TEMPLATES = {
           { key: 'unit', label: '단위', options: [{ id: 'convert', label: 'kWh로 변환', desc: '출처 확인 후 변환. 보존 행 100%.' }, { id: 'drop', label: '두 센서 제외', desc: '확실하지 않은 값을 버립니다. 보존 행 88%.' }] },
           { key: 'missing', label: '빈 값', options: [{ id: 'impute', label: '앞뒤 값으로 보정', desc: '자료를 유지하지만 보정값은 실제 측정이 아닙니다. 표시를 남깁니다.' }, { id: 'remove', label: '빈 행 삭제', desc: '측정값만 남습니다. 보존 행 92%.' }] },
         ],
-        kept: ch => (ch.unit === 'drop' ? 0.88 : 1) * (ch.missing === 'remove' ? 0.92 : 1), ok: () => [true, '단위·결측 규칙 100%, 그룹 누출 0건 — 통과'] },
+        kept: ch => (ch.unit === 'drop' ? 0.88 : 1) * (ch.missing === 'remove' ? 0.92 : 1), ok: () => [true, '단위·결측 규칙 100%, 그룹 누출 0건, 통과'] },
       dup: { crit: '중복 0건, 정상 측정 보존 ≥ 95%, 그룹 누출 0건', q: '같은 측정이 2~3번씩 기록된 행이 15% 있습니다. 1분 안에 실제로 값이 바뀐 연속 측정도 있습니다. 중복을 어떻게 지울까요?',
         groups: [{ key: 'dedup', label: '중복 기준', options: [{ id: 'exact', label: '시각·값이 완전히 같은 행만 삭제', desc: '확실한 중복만 지웁니다.' }, { id: 'near', label: '1분 안의 비슷한 값까지 삭제', desc: '더 깔끔해 보입니다.' }] }],
-        kept: ch => (ch.dedup === 'near' ? 0.88 : 0.97), ok: ch => (ch.dedup === 'near' ? [false, '감사 결과 실제 연속 측정까지 지워져 정상 측정 보존 88% — 기준 ≥ 95% 미달'] : [true, '중복 0건, 정상 측정 보존 97% — 통과']) },
+        kept: ch => (ch.dedup === 'near' ? 0.88 : 0.97), ok: ch => (ch.dedup === 'near' ? [false, '감사 결과 실제 연속 측정까지 지워져 정상 측정 보존 88%, 기준 ≥ 95% 미달'] : [true, '중복 0건, 정상 측정 보존 97%, 통과']) },
       missing: { crit: '보존 ≥ 85%, 보정값 표시 100%, 그룹 누출 0건', q: '온도 기록의 23%가 비어 있습니다. 비어 있는 구간은 대부분 몇 분 이내입니다. 어떻게 처리할까요?',
         groups: [{ key: 'missing', label: '빈 값', options: [{ id: 'impute', label: '앞뒤 값으로 보정하고 표시', desc: '보정값임을 표시해 둡니다.' }, { id: 'remove', label: '빈 행 삭제', desc: '측정값만 남습니다.' }] }],
-        kept: ch => (ch.missing === 'remove' ? 0.77 : 1), ok: ch => (ch.missing === 'remove' ? [false, '보존 77% — 고객 기준 ≥ 85% 미달'] : [true, '보존 100%, 보정값 표시 100% — 통과']) },
+        kept: ch => (ch.missing === 'remove' ? 0.77 : 1), ok: ch => (ch.missing === 'remove' ? [false, '보존 77%, 고객 기준 ≥ 85% 미달'] : [true, '보존 100%, 보정값 표시 100%, 통과']) },
     },
     quality: c => V(c).crit,
     steps: [

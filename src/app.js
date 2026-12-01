@@ -1,6 +1,6 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.2.0';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION } from './content.js?v=0.2.0';
+import * as E from './engine.js?v=0.2.1';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION } from './content.js?v=0.2.1';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -23,7 +23,7 @@ const dur = sec => { sec = Math.max(0, Math.ceil(sec)); const H = Math.floor(sec
 const clock = t => [t / 3600, (t % 3600) / 60, t % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
 
 const LAB = { ACTIVE: ['운영 중', 'ok'], PAUSED: ['일시정지', 'warn'], SUSPENDED: ['운영비 부족 정지', 'bad'] };
-const BLOCK = { staff: '인력 대기 — 맞는 담당이 다른 준비 중', device: '장비 대기 — 다른 작업이 장비 사용 중', share: '장비 시간이 모두 서비스에 예약됨', reserve: '예비금 보호로 정지 — 현금이 예비금보다 적음' };
+const BLOCK = { staff: '인력 대기: 맞는 담당이 다른 준비 중', device: '장비 대기: 다른 작업이 장비 사용 중', share: '장비 시간이 모두 서비스에 예약됨', reserve: '예비금 보호로 정지: 현금이 예비금보다 적음' };
 const pct = j => 1 - j.left / j.total;
 const jobText = j => (j.block ? BLOCK[j.block] : !j.who && !j.dev ? '시작 대기' : `${Math.floor(pct(j) * 100)}% · 남은 ${dur(j.kind === 'run' ? E.etaOf(s, j) : j.left)}`);
 const who = j => (j.kind === 'run' ? (j.dev ? HW[E.dev(s, j.dev).type].name : '장비 배정 대기') : j.who ? ROLES[s.staff.find(p => p.id === j.who).role].name : `${AREA[j.area]} 담당 필요`);
@@ -59,9 +59,9 @@ function live() {
 
 function pending() {
   const p = [];
-  if (s.lab === 'SUSPENDED') p.push({ text: '운영비 부족으로 전체 정지 — 연구소에서 직원 정리·장비 매각 후 재개', pane: 'lab', btn: '연구소' });
+  if (s.lab === 'SUSPENDED') p.push({ text: '운영비 부족으로 전체 정지. 연구소에서 직원 정리·장비 매각 후 재개', pane: 'lab', btn: '연구소' });
   for (const c of E.active(s)) {
-    if (c.fail) p.push({ text: `${c.client}: 검사 미달 — 원인을 보고 다시 시도`, cid: c.id, btn: '확인', icon: c.icon, cls: 'bad' });
+    if (c.fail) p.push({ text: `${c.client}: 검사 미달. 원인을 보고 다시 시도`, cid: c.id, btn: '확인', icon: c.icon, cls: 'bad' });
     else if (E.needsChoice(c)) p.push({ text: `${c.client}: ${E.stepOf(c).name}`, cid: c.id, btn: '결정', icon: c.icon, cls: 'warn' });
   }
   return p;
@@ -114,7 +114,7 @@ function viewLab() {
   const svcs = Object.values(s.c).filter(c => c.svc), others = id => s.devices.filter(x => x.ready && x.id !== id);
   const shares = Array.from({ length: 20 }, (_, i) => (i + 1) / 20);
   return h`<div class="sec">${scene()}</div>
-  ${s.lab !== 'ACTIVE' ? h`<div class="note ${LAB[s.lab][1]}"><b>${LAB[s.lab][0]}</b> — ${s.lab === 'SUSPENDED' ? '작업·매출·비용·납기가 모두 멈췄습니다. 직원을 정리하거나 장비를 매각한 뒤 재개하세요.' : s.autoPaused ? '테스트 속도에서 결정이 필요해 멈췄습니다. 결정하면 다시 진행합니다.' : '모든 시계가 멈춰 있습니다.'}
+  ${s.lab !== 'ACTIVE' ? h`<div class="note ${LAB[s.lab][1]}"><b>${LAB[s.lab][0]}</b>: ${s.lab === 'SUSPENDED' ? '작업·매출·비용·납기가 모두 멈췄습니다. 직원을 정리하거나 장비를 매각한 뒤 재개하세요.' : s.autoPaused ? '테스트 속도에서 결정이 필요해 멈췄습니다. 결정하면 다시 진행합니다.' : '모든 시계가 멈춰 있습니다.'}
     <div class="row"><button class="btn primary sm" data-act="resume">${ic('play')}재개</button></div></div>` : ''}
   <div class="sec"><div class="sec-head"><h2>${ic('chip')}장비</h2><span class="small muted">운영비 ${C(E.burn(s))}/분</span></div>
     <ul class="list">${s.devices.map(d => { const sv = E.svcShare(s, d.id), job = s.jobs.find(j => j.dev === d.id && !j.block), jb = job ? 1 - sv : 0;
@@ -139,7 +139,7 @@ function viewLab() {
     ${['data', 'ml'].map(r => { const need = E.reserve(s, ROLES[r].salary);
       return h`<li><span class="badge-ic muted">${ic('person')}</span><div class="grow"><p class="small"><b>${ROLES[r].name}</b> · ${ROLES[r].salary}C/분</p><p class="small muted">${ROLES[r].desc}</p></div>
         <button class="btn sm" data-act="hire" data-role="${r}" ${s.cash < need ? raw('disabled') : ''}>고용</button></li>`; })}</ul></div>
-  <p class="small muted">예비금 ${C(E.reserve(s))} — 현금이 이 아래면 연구 작업이 멈추고 서비스만 돕니다.</p>`;
+  <p class="small muted">예비금 ${C(E.reserve(s))}: 현금이 이 아래면 연구 작업이 멈추고 서비스만 돕니다.</p>`;
 }
 
 function viewBench() {
@@ -239,7 +239,7 @@ function chart(c) {
 const datatable = rows => h`<div class="scroll"><table class="tbl"><thead><tr><th>날짜</th><th>요일</th><th class="n">영업</th><th class="n">이전 3일 평균</th><th class="n">판매량</th><th>구간</th></tr></thead>
   <tbody>${rows.map(r => h`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="n">${r[4] == null ? '봉인' : r[4]}</td><td>${r[5]}</td></tr>`)}</tbody></table></div>`;
 function compare(ms) {
-  const f = v => (v == null ? '—' : v.toFixed(1));
+  const f = v => (v == null ? '-' : v.toFixed(1));
   return h`<div class="scroll"><table class="tbl"><thead><tr><th>후보 (MAE, 작을수록 좋음)</th><th class="n">훈련</th><th class="n">검증</th><th class="n">납품 시험</th></tr></thead>
     <tbody>${ms.map(m => h`<tr><td>${m.name} <span class="small muted">${m.id.split('-').slice(1).join('-')}</span></td><td class="n">${f(m.m.train)}</td><td class="n">${f(m.m.val)}</td>
       <td class="n ${m.m.test != null && !m.base ? (m.m.test <= 13 ? 'pass' : 'miss') : ''}">${m.base ? `${f(m.m.test)} (고정)` : m.m.test != null ? f(m.m.test) : '봉인'}</td></tr>`)}</tbody></table></div>`;
@@ -291,7 +291,7 @@ function viewBoard() {
   <div class="sec"><div class="sec-head"><h2>${ic('clock')}최근 기록</h2></div><ol class="log">${s.log.slice(0, 6).map(l => h`<li><time>${clock(l.t)}</time><span>${l.text}</span></li>`)}</ol></div>`;
 }
 
-// ── 용어: 칩 옆 말풍선(휴대폰은 아래 시트) — 그 용어 하나만 ──
+// ── 용어: 칩 옆 말풍선(휴대폰은 아래 시트) - 그 용어 하나만 ──
 function openTerm(id, anchor) {
   const g = GLOSSARY.find(g => g[0] === id); if (!g) return;
   $('#pop-t').textContent = `${g[1]} · ${g[2]}`;
@@ -323,7 +323,8 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const fnv = str => { let x = 0x811c9dc5; for (let i = 0; i < str.length; i++) x = Math.imul(x ^ str.charCodeAt(i), 16777619); return (x >>> 0).toString(16); };
 const valid = st => st && st.v === 2 && Number.isFinite(st.t) && st.t >= 0 && Number.isFinite(st.cash) && st.cash >= 0 && st.c && st.c.CT01 && Array.isArray(st.devices) && Array.isArray(st.jobs);
 const envelope = () => { const body = JSON.stringify(s); return { kind: 'llm-tycoon-save', sum: fnv(body), body }; };
-function unwrap(env) { if (!env || fnv(env.body) !== env.sum) return null; const st = JSON.parse(env.body); return valid(st) ? st : null; }
+// 체크섬 확인 뒤, v0.2.0 저장에 남은 대시 문구(로그·단계 기록)를 새 표기로 바꿔 읽는다
+function unwrap(env) { if (!env || fnv(env.body) !== env.sum) return null; const st = JSON.parse(env.body.replace(/ \u2014 /g, ' · ').replace(/[\u2014\u2013]/g, '-')); return valid(st) ? st : null; }
 function save() {
   try { const cur = localStorage.getItem(KEY); if (cur) localStorage.setItem(PREV, cur); localStorage.setItem(KEY, JSON.stringify(envelope())); }
   catch { toast('저장하지 못했습니다. 브라우저 저장 공간을 확인하세요. 마지막 정상 저장은 남아 있습니다.'); }

@@ -1,5 +1,5 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.2.0';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.2.1';
 
 const EPS = 1e-9;
 const ok = { ok: true };
@@ -33,11 +33,11 @@ export function addContract(s, id, { tpl, client, reward, demand }) {
 function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function refill(s) {
   if (s.c.CT01.state !== 'done') return;
-  for (const id of ['CT03', 'CT02']) if (!s.c[id]) { addContract(s, id, STORY[id]); log(s, `새 의뢰: ${s.c[id].client} — ${TEMPLATES[s.c[id].tpl].kind}`); }
+  for (const id of ['CT03', 'CT02']) if (!s.c[id]) { addContract(s, id, STORY[id]); log(s, `새 의뢰: ${s.c[id].client} · ${TEMPLATES[s.c[id].tpl].kind}`); }
   while (offers(s).length < BOARD_SIZE) {
     const r = rand(s.seed * 7919 + ++s.gen), tpl = ['reg', 'cls', 'clean'][Math.floor(r() * 3)], T = TEMPLATES[tpl];
     const c = addContract(s, `J${String(s.gen).padStart(2, '0')}`, { tpl, client: Math.floor(r() * T.clients.length) });
-    log(s, `새 의뢰: ${c.client} — ${T.kind} (일회금 ${c.reward.toLocaleString()}C)`);
+    log(s, `새 의뢰: ${c.client} · ${T.kind} (일회금 ${c.reward.toLocaleString()}C)`);
   }
 }
 
@@ -102,7 +102,7 @@ function progress(s, c) {
   const steps = TEMPLATES[c.tpl].steps;
   while (c.state === 'active' && !c.fail && c.i < steps.length) {
     const st = steps[c.i];
-    if (skipped(s, st)) { c.notes[st.id] = '이미 확보한 연구 — 재청구 없음'; c.i++; continue; }
+    if (skipped(s, st)) { c.notes[st.id] = '이미 확보한 연구 · 재청구 없음'; c.i++; continue; }
     if (st.choice && !c.made[st.id]) return;          // 결정 대기
     if (!st.prep && !st.du) { complete(s, c, st); continue; }
     if (!s.jobs.some(j => j.cid === c.id)) addJob(s, c, st);
@@ -117,7 +117,7 @@ function complete(s, c, st) {
     const g = st.gate(c);
     c.notes[st.id] = g.text;
     ev(s, 'evaluation', { cid: c.id, sid: st.id, pass: g.pass });
-    if (!g.pass) { c.fail = { sid: st.id, text: g.text }; log(s, `${c.client}: 검사 미달 — 납품 보상 없음. 모델·자료는 남아 있습니다.`); return; }
+    if (!g.pass) { c.fail = { sid: st.id, text: g.text }; log(s, `${c.client}: 검사 미달 · 납품 보상 없음. 모델·자료는 남아 있습니다.`); return; }
   }
   if (st.node && !s.nodes[st.node]) { s.nodes[st.node] = s.t; log(s, `연구 완료: ${NODES[st.node].name}`); }
   if (st.deliver) deliver(s, c);
@@ -129,7 +129,7 @@ function deliver(s, c) {
   if (!s.paid.includes(key)) { s.paid.push(key); s.cash += c.reward; s.delivered++; }
   c.state = 'done'; c.doneAt = s.t;
   if (c.demand) c.svc = { dev: c.ch.dev, share: c.ch.share, q: 0, acc: 0, cap: 0, served: 0, rev: 0, exp: 0, start: s.t };
-  log(s, `${c.client} 납품 완료 — 일회금 ${c.reward.toLocaleString()}C${c.demand ? ', 서비스 시작' : ''}`);
+  log(s, `${c.client} 납품 완료 · 일회금 ${c.reward.toLocaleString()}C${c.demand ? ', 서비스 시작' : ''}`);
   ev(s, 'contract_release', { cid: c.id, tpl: c.tpl, v: c.v, attempt: c.attempt, ch: c.ch });
   refill(s);
 }
