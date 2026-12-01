@@ -1,0 +1,10 @@
+{
+  "name": "LLM 타이쿤",
+  "short_name": "LLM 타이쿤",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#f6f5f2",
+  "lang": "ko",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
