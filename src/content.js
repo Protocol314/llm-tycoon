@@ -1,6 +1,6 @@
 // 콘텐츠 정의 - 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
 // 실행 중에는 바꾸지 않는다. 의뢰 인스턴스는 상태에 저장하고, 단계·판정 함수는 여기 틀(TEMPLATES)에서 찾는다.
-export const CONTENT_VERSION = 'mvp-0.4.1';
+export const CONTENT_VERSION = 'mvp-0.5';
 export const EFF = 0.675;          // kernel .75 × io .90 - SU에만 적용 (09 §5, 26 §3)
 export const OFFLINE_CAP = 86400;  // 24시간 (17 §10)
 export const SELL_RATE = 0.5;      // mvp: 매각가 = 구매가 50%
@@ -24,7 +24,7 @@ export const ROLES = {
   ml: { name: 'ML 엔지니어', salary: 6, areas: ['model'], factor: 0.85, desc: '모델 준비를 동시에 하나 더, 모델 준비 시간 ×0.85' },
 };
 export const AREA = { data: '자료', model: '모델', ops: '운영' };
-export const PREP = { brief: 2, routine: 5, advanced: 15 };
+export const PREP = { brief: 2, routine: 5, advanced: 15, major: 45 };
 export const hasGpu = s => s.devices.some(d => d.ready && HW[d.type].gpu);
 
 // 연구 노드 - 화면 순서는 28 §4.1: 해결할 문제 → 바꿀 수 있는 것 → 대가 → 완료 증거 → 기술 이름
@@ -62,6 +62,13 @@ export const NODES = {
   'R-O07': { name: 'LoRA 어댑터', pre: ['R-T08', 'R-E04'], prep: 'advanced', problem: '기반 모델 전체를 다시 학습하기에는 메모리와 비용이 큽니다.', unlock: '기반 모델의 전문화(어댑터)', cost: '저비용 학습과 기반 의존성', evidence: '기반·어댑터 호환 확인' },
   'R-O02': { name: '모델 레지스트리', pre: ['R-D06', 'R-T02', 'R-O01'], prep: 'routine', problem: '어느 모델 버전이 어디에 배포됐는지 섞이기 시작합니다.', unlock: '버전·배포 별칭·다중 비교 관리', cost: '저장·관리와 롤백', evidence: '버전별 자료·설정·평가 연결' },
   'R-O09': { name: '검색 결합 RAG', pre: ['R-A05', 'R-L01', 'R-O02'], prep: 'advanced', problem: '제품 문서가 바뀔 때마다 모델을 다시 학습할 수는 없습니다.', unlock: '색인·검색·답변 파이프라인', cost: '갱신·검색 오류·지연', evidence: '검색과 생성의 분리 평가' },
+  'R-E07': { name: '독립 출시 시험', pre: ['R-E04', 'R-D06'], prep: 'routine', problem: '여러 시험 묶음과 공개 이력을 관리하지 않으면 같은 시험을 반복해 맞추게 됩니다.', unlock: '다중 시험 묶음·공개 정책·이력 관리', cost: '신뢰와 공개 정책', evidence: '시험 버전·시도 이력' },
+  'R-E08': { name: '회귀 평가 묶음', pre: ['R-E07', 'R-O02'], prep: 'routine', problem: '새 버전이 원래 하던 일을 잃었는지 한 번에 보기 어렵습니다.', unlock: '기존 능력 유지 평가', cost: '다양한 시험과 비용', evidence: '새 버전의 손익 분해' },
+  'R-O11': { name: '운영 변화 감지', pre: ['R-O02', 'R-E04'], prep: 'routine', problem: '운영 중 자료가 바뀌어도 알아차리지 못합니다.', unlock: '드리프트·회귀 관찰', cost: '새 자료·평가·재학습 비용', evidence: '경보와 롤백·재학습 기록' },
+  'R-X01': { name: '교사 모델 선정', pre: ['R-E07', 'R-O02'], prep: 'advanced', problem: '큰 모델이 정말 그 업무를 잘 가르칠 수 있는지 모릅니다.', unlock: '교사 적합성 평가', cost: '큰 규모와 실제 목표 능력', evidence: '과제별 교사 평가 기록' },
+  'R-X02': { name: '증류 자료 설계', pre: ['R-X01', 'R-D05'], prep: 'advanced', problem: '교사가 만든 답에도 틀린 것이 섞여 있습니다.', unlock: '교사 출력·검증·출처 관리', cost: '생성 비용·다양성·오류', evidence: '이전 데이터셋 버전' },
+  'R-X03': { name: '학생 학습', pre: ['R-X02', 'R-T04', 'R-E08'], prep: 'major', problem: '큰 모델은 현장 기기에 들어가지 않습니다.', unlock: '별도 학생 모델 생성', cost: '크기·학습 비용·능력 보존', evidence: '학생 독립 평가' },
+  'R-X04': { name: '세대 계승', pre: ['R-X03', 'R-O11'], prep: 'major', problem: '다음 세대에 무엇을 넘길지 정할 기준이 없습니다.', unlock: '이전 패키지·새 연구소', cost: '초기 활용성과 성장 여지', evidence: '이전 범위·새 장비 적합성' },
 };
 
 export const PRESET = { B: '요일·영업일 회귀', C: '최근 추세 회귀' };
@@ -346,7 +353,7 @@ export const TEMPLATES = {
   // pf: [V, H] = [NLL, 제한 구절 성공, 희귀 구절 성공]. 0.1B·짧은 문맥 기준, 크기·문맥 보정은 lmQ.
   lm: {
     kind: '문장 자동 완성', icon: 'model', base: 2000, demand: 8, price: 0.80, supr: 1, mem: 2, needsGpu: true, term: 1440, deadline: 720, reqDeadline: 30, retryFrom: 'L15', tokens: true,
-    unlock: s => done(s, 'CT07'),
+    unlock: s => done(s, 'CT07') && hasGpu(s),
     metrics: c => [{ k: 'nll', label: '언어 손실(NLL)', low: true, limit: 2.52, d: 2, on: 'val' }, { k: 'lim', label: '제한 구절 성공', limit: 0.70, d: 3 },
       { k: 'rare', label: '희귀 구절 성공', limit: c.v === 'rare' ? 0.60 : null, d: 3 }],
     clients: [
@@ -417,7 +424,7 @@ export const TEMPLATES = {
   // pf: A 기반 모델(조정 전) / narrow 좁은 SFT / mix 혼합 SFT, [V, H] = [형식, 의미 보존, 기존 기능]
   sft: {
     kind: '양식 변환', icon: 'filter', base: 2600, demand: 10, price: 1.20, supr: 1.5, mem: 4, needsGpu: true, term: 1440, deadline: 960, reqDeadline: 45, retryFrom: 'F3',
-    unlock: s => done(s, 'CT08') && !!s.base,
+    unlock: s => done(s, 'CT08') && !!s.base && hasGpu(s),
     metrics: c => [{ k: 'fmt', label: '형식 정확도', limit: c.v === 'strict' ? 0.97 : 0.95, d: 2 }, { k: 'mean', label: '의미 보존', limit: 0.85, d: 2 },
       { k: 'keep', label: '기존 기능', limit: c.v === 'keep' ? 0.81 : null, d: 2 }],
     clients: [
@@ -474,7 +481,7 @@ export const TEMPLATES = {
   // pf: { V, H } = { solve 해결률, ung 근거 없는 답, ret 검색 성공 }
   rag: {
     kind: '제품 안내 상담', icon: 'book', base: 3200, demand: 12, price: 1.50, supr: 3, mem: 8, needsGpu: true, term: 1440, deadline: 1440, reqDeadline: 60, retryFrom: 'Q2',
-    unlock: s => done(s, 'CT09') && !!s.base,
+    unlock: s => done(s, 'CT09') && !!s.base && hasGpu(s),
     metrics: [{ k: 'solve', label: '해결률', limit: 0.75, d: 2 }, { k: 'ung', label: '근거 없는 답', low: true, limit: 0.10, d: 2 }, { k: 'ret', label: '검색 성공', limit: null, d: 2 }],
     clients: [
       { name: '전자제품 고객 상담', icon: 'phone', v: 'changing', ask: '제품 안내 질문에 정확히 답해 주세요. 신제품과 설명서가 매주 바뀝니다.' },
@@ -517,6 +524,102 @@ export const TEMPLATES = {
       { id: 'Q10', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
     ],
   },
+
+  // ── v0.5 경량 학생 납품 (CT22 계열, CH07): 교사 출력 생성 → 검수 → 별도 학생 학습 → 같은 봉인 시험에서 교사·학생 비교 (PF10, J-D01~16) ──
+  // PF10은 코드 세 업무 fixture다. 코드 경로가 아직 없어 같은 수치를 이 연구소의 언어 업무 세 가지에 쓴다(가안).
+  distill: {
+    kind: '경량 학생 납품', icon: 'chip', base: 3000, demand: 0, term: 0, deadline: 1920, retryFrom: 'D6', teacher: true,
+    unlock: s => done(s, 'CT22') && !!s.base && hasGpu(s),
+    metrics: [{ k: 't1', label: '짧은 문장 완성', limit: 0.80, d: 2 }, { k: 't2', label: '양식 변환', limit: 0.80, d: 2 }, { k: 't3', label: '제품 안내 짧은 답', limit: 0.80, d: 2 }],
+    clients: [
+      { name: '현장 오프라인 비서', icon: 'factory', v: 'field', ask: '공장 현장 기기에서 인터넷 없이 돌아가는 작은 비서가 필요합니다. 연구소의 큰 모델은 현장에 둘 수 없습니다.' },
+      { name: '매장 키오스크 안내', icon: 'store', v: 'tiny', ask: '키오스크 기기의 메모리가 아주 작습니다. 그 안에서 짧은 안내를 해 주세요.' },
+      { name: '물류 단말 도우미', icon: 'truck', v: 'field', ask: '물류 단말에서 양식 입력과 짧은 안내를 도와줄 작은 모델을 주세요.' },
+      { name: '휴대용 점검 기기', icon: 'wrench', v: 'tiny', ask: '손바닥만 한 점검 기기에 넣을 모델이 필요합니다. 메모리가 0.35GB뿐입니다.' },
+    ],
+    variants: {
+      field: { note: '현장 기기는 SBC급(메모리 8GB)입니다. 교사는 크고 비싸서 현장에 둘 수 없습니다.', ram: 8 },
+      tiny: { note: '현장 기기 메모리가 0.35GB뿐입니다. 학생의 추론 피크가 이 안에 들어가야 합니다.', ram: 0.35 },
+    },
+    quality: c => `세 업무 모두 학생 ≥ 0.80, 교사 대비 유지율 ≥ 0.90 (같은 봉인 시험), 현장 기기 메모리 ${V(c).ram}GB 안에서 실행`,
+    steps: [
+      { id: 'D1', name: '독립 출시 시험 연구', prep: 'routine', area: 'model', research: 'R-E07', node: 'R-E07', icon: 'flask', terms: ['G30'] },
+      { id: 'D2', name: '회귀 평가 묶음 연구', prep: 'routine', area: 'model', research: 'R-E08', node: 'R-E08', icon: 'flask' },
+      { id: 'D3', name: '교사 모델 선정 연구', prep: 'advanced', area: 'model', research: 'R-X01', node: 'R-X01', icon: 'flask', terms: ['G72'] },
+      { id: 'D4', name: '교사 검증', du: 4, icon: 'eval', terms: ['G72', 'G29'],
+        result: (c, s) => { addModel(s, { id: `${c.id}-teacher@${c.attempt}`, c: c.id, name: `교사: ${teacherName(s)}`, base: true, kind: 'metric', m: { val: tri(TEACH[0]) } });
+          return `교사 개발 검증: ${TEACH[0].join(' / ')}. 봉인 시험은 학생 후보를 고정한 뒤 교사와 학생을 함께 봅니다.`; } },
+      { id: 'D5', name: '증류 자료 설계 연구', prep: 'advanced', area: 'data', research: 'R-X02', node: 'R-X02', icon: 'flask', terms: ['G71'] },
+      { id: 'D6', name: '학생 설계', prep: 'routine', area: 'data', icon: 'data', terms: ['G73', 'G71'],
+        choice: { q: c => `${V(c).note} 교사에게서 무엇을 어떻게 배우게 할까요?`, groups: [
+          { key: 'cover', label: '전이 자료 범위', options: [
+            { id: 'narrow', label: '교사 생성 자료만', desc: '교사가 자주 맞히는 유형 위주. 어려운 유형이 적습니다.' },
+            { id: 'cover', label: '범위 보완', desc: '어려운 유형 질의를 넣고 실제 검증 자료 0.09B 토큰을 섞습니다. 처리량은 같은 0.25B 토큰.' },
+          ] },
+          { key: 'size', label: '학생 크기', options: c => Object.entries(STU).map(([id, z]) => ({ id, label: z.label,
+            desc: `새 초기화 · 학습 ${z.wu}WU · 학습 피크 ${z.train}GB · 추론 피크 ${z.infer}GB${z.infer > V(c).ram ? ` (이 고객 기기 ${V(c).ram}GB 초과)` : ''}` })) },
+          { key: 'check', label: '교사 출력 검수', options: [
+            { id: 'verify', label: '자동 검증 + 표본 검수', desc: '틀린 출력(약 20%)을 거릅니다. 32DU + 검수 준비. 이미 쓴 생성 비용은 돌아오지 않습니다.' },
+            { id: 'skip', label: '검수 생략', desc: '교사 출력을 그대로 학생 자료로 씁니다. 가장 빠릅니다.' },
+          ] }],
+          hint: '교사가 만든 답이라고 정답은 아닙니다. 학생을 키우는 것만으로 빠진 유형을 배우지 못하고, 현장 기기에 들어가지 않는 학생은 납품할 수 없습니다.' } },
+      { id: 'D7', name: '교사 출력 생성', wu: 0.05, mem: 1.16, icon: 'gpu', terms: ['G72', 'WU'],
+        result: (c, s) => { addData(s, `${c.id}·교사출력@1`, `교사 ${teacherName(s)} 출력 후보 0.2B 토큰 · 시험 문항 계보 제외`); return '교사 출력 후보 0.2B 토큰을 만들었습니다.'; } },
+      { id: 'D8', name: '자동 검증', du: 32, icon: 'eval', when: c => c.ch.check === 'verify', result: () => '후보 0.2B 토큰 중 20%(0.04B)가 검증에서 떨어졌습니다. 이미 쓴 생성 비용은 돌아오지 않습니다.' },
+      { id: 'D9', name: '표본 검수', prep: 'routine', area: 'data', icon: 'data', when: c => c.ch.check === 'verify',
+        result: (c, s) => { addData(s, `${c.id}·승인자료@2`, '검수 통과 교사 출력 0.16B 토큰 · 거절 이력 보존'); return '틀린 출력을 걸렀습니다. 어려운 유형까지 버리지는 않았습니다.'; } },
+      { id: 'D10', name: '학생 학습 연구', prep: 'major', area: 'model', research: 'R-X03', node: 'R-X03', icon: 'flask', terms: ['G73'] },
+      { id: 'D11', name: '자료 혼합·토큰화', du: 24, icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·학생자료@3`, `학생 학습 자료 0.25B 토큰 · ${c.ch.cover === 'cover' ? '범위 보완 + 실제 검증 자료' : '교사 생성 자료만'}${c.ch.check === 'skip' ? ' · 검수 생략' : ''}`); return '거절한 출력과 시험 자료는 빼고 섞었습니다.'; } },
+      { id: 'D12', name: '학생 예비 실행', wu: c => STU[c.ch.size].wu * 0.1, mem: c => STU[c.ch.size].train, icon: 'gpu', terms: ['pilot'] },
+      { id: 'D13', name: '학생 본학습', wu: c => STU[c.ch.size].wu * 0.9, mem: c => STU[c.ch.size].train, icon: 'model', result: () => '교사 가중치를 잘라 받은 것이 아니라 새로 초기화한 학생을 따로 학습했습니다.' },
+      { id: 'D14', name: '학생 검증 평가', du: 4, icon: 'eval',
+        result: (c, s) => { const q = stuQ(c); addModel(s, { id: stuId(c), c: c.id, name: `학생: ${STU[c.ch.size].label} · ${c.ch.cover === 'cover' ? '범위 보완' : '좁은 자료'}${c.ch.check === 'skip' ? ' · 검수 생략' : ''}`, kind: 'metric', m: { val: q.val } });
+          return `학생 개발 검증: ${[q.val.t1, q.val.t2, q.val.t3].join(' / ')}. 후보를 고정합니다.`; } },
+      { id: 'D15', name: '교사·학생 봉인 시험', du: 8, icon: 'eval', terms: ['G30'],
+        result: (c, s) => { model(s, `${c.id}-teacher@${c.attempt}`).m.test = tri(TEACH[1]); model(s, stuId(c)).m.test = stuQ(c).test; },
+        gate: c => { const t = stuQ(c).test, r = retain(c), names = ['문장 완성', '양식 변환', '제품 안내'];
+          const miss = ['t1', 't2', 't3'].flatMap((k, i) => [t[k] < 0.80 && `${names[i]} ${t[k]}`, r[i] < 0.90 && `${names[i]} 유지율 ${r[i].toFixed(3)}`]).filter(Boolean);
+          return pass(!miss.length, `봉인 시험 ${miss.length ? `미달(${miss.join(', ')})` : '통과'}: 학생 ${[t.t1, t.t2, t.t3].join(' / ')} · 교사 ${TEACH[1].join(' / ')} · 유지율 ${r.map(x => x.toFixed(3)).join(' / ')}`); } },
+      { id: 'D16', name: '현장 기기 점검', du: 2, icon: 'server', terms: ['G58'],
+        gate: c => { const m = STU[c.ch.size].infer, ram = V(c).ram;
+          return pass(m <= ram, m <= ram ? `현장 기기 통과: 추론 피크 ${m}GB ≤ ${ram}GB · 응답 p95 5초 · 요청당 약 0.02C. 교사 없이 단독 실행됩니다.` : `현장 기기 실행 불가: 추론 피크 ${m}GB > 기기 메모리 ${ram}GB`); } },
+      { id: 'D17', name: '학생 납품', deliver: true, icon: 'check',
+        result: (c, s) => { s.student = { cid: c.id, gen: s.generation || 1, size: c.ch.size, name: `${STU[c.ch.size].label}(${c.client})`, test: stuQ(c).test, infer: STU[c.ch.size].infer };
+          return '독립 학생을 납품했습니다. 교사는 출처 기록으로만 남고 학생 실행에 필요하지 않습니다.'; } },
+    ],
+  },
+
+  // ── v0.5 세대 계승 준비 (CH07, 선택): 보수 없는 연구소 내부 프로젝트. 전환은 연구 노트의 별도 버튼 (14 §3·§14, J-D17~18) ──
+  legacy: {
+    kind: '세대 계승 준비', icon: 'book', base: 0, demand: 0, term: 0, deadline: 2880, retryFrom: 'G3', internal: true,
+    clients: [{ name: '우리 연구소', icon: 'building', v: 'own', ask: '다음 세대에 무엇을 넘길지 준비합니다. 준비해도 지금 연구소는 그대로이고, 새 세대 시작은 따로 결정합니다.' }],
+    variants: { own: { note: '' } },
+    quality: () => '보수 없음 · 선택 프로젝트',
+    steps: [
+      { id: 'G1', name: '운영 변화 감지 연구', prep: 'routine', area: 'ops', research: 'R-O11', node: 'R-O11', icon: 'flask' },
+      { id: 'G2', name: '세대 계승 연구', prep: 'major', area: 'ops', research: 'R-X04', node: 'R-X04', icon: 'flask', terms: ['legacy'] },
+      { id: 'G3', name: '계승 패키지 설계', prep: 'routine', area: 'ops', icon: 'book', terms: ['legacy', 'G73'],
+        choice: { q: '다음 세대에 무엇을 중심으로 넘길까요? 하나만 고릅니다. 연구 지식과 계보는 어느 쪽이든 남습니다.', groups: [{ key: 'pkg', options: (c, s) => [
+          { id: 'A', label: PKG.A, desc: `학생 ${s.student ? s.student.name : ''}을 새 연구소의 SBC에서 바로 서비스합니다(분당 3건 × 0.4C). 초반 수입이 생깁니다.` },
+          { id: 'B', label: PKG.B, desc: '검증한 준비 절차를 가져가 모든 준비 시간이 ×0.75가 됩니다. 한 번 얻으면 유지되고, 세대마다 더 줄지는 않습니다.' },
+          { id: 'C', label: PKG.C, desc: s.base ? `기반 모델 ${s.base.name}을 보관합니다. GPU 장비를 갖추면 언어 모델을 다시 학습하지 않고 양식 변환·상담 의뢰에 씁니다.` : '보관할 기반 모델이 없습니다.',
+            blocked: s.base ? null : '보관할 기반 모델이 없습니다. 문장 자동 완성 의뢰를 먼저 납품하세요.' },
+        ] }],
+          hint: '모든 것을 최대로 가져갈 수는 없습니다. 초반 수입(A), 계속되는 준비 단축(B), 중반 언어 사업의 지름길(C) 중 하나입니다.' } },
+      { id: 'G4', name: '패키지 검사', prep: 'brief', area: 'ops', icon: 'eval', deliver: true,
+        result: (c, s) => { s.legacy = { pkg: c.ch.pkg, at: s.t }; return `패키지 "${PKG[c.ch.pkg]}" 준비 완료: 누락 없음, 새 연구소의 시작 장비(SBC)에서 실행 확인. 작업대의 "연구 노트"에서 새 세대를 시작할 수 있습니다. 시작하지 않아도 됩니다.`; } },
+    ],
+  },
+
+  // ── v0.5 학생 현장 서비스: 계승 패키지 A로 새 세대에서 바로 돌아가는 서비스 (단계 없음) ──
+  student: {
+    kind: '학생 모델 현장 서비스', icon: 'chip', base: 0, demand: 3, price: 0.40, supr: 3, mem: 0.3, term: 1440, deadline: 1, internal: true,
+    clients: [{ name: '현장 고객(학생 모델)', icon: 'store', v: 'x', ask: '이전 세대에서 독립 검증한 학생 모델로 현장 요청을 처리합니다.' }],
+    variants: { x: { note: '' } },
+    quality: () => '이전 세대의 봉인 시험 통과',
+    steps: [],
+  },
 };
 const thresholds = c => (c.ch.data === 'sup' ? ['sup'] : ['strict', 'low']);
 const WAY = { keep: '기존 모델 그대로', common: '공통 모델 + 지역 특징', separate: '지역별 모델 따로' };
@@ -551,10 +654,29 @@ function lmQ(c) {
   const f = ([n, l, r]) => ({ nll: r2(n + z[0] + cut[0]), lim: +(l + z[1] + cut[1]).toFixed(3), rare: +(r + z[2] + cut[2]).toFixed(3) });
   return { val: f(LMPF[c.ch.corpus][0]), test: f(LMPF[c.ch.corpus][1]) };
 }
+// v0.5 증류: PF10 교사 V·H와 학생 구성(작은/큰 × 좁은/보완). 큰 학생 + 범위 보완(s4cover)과 검수 생략 보정은 가안
+const TEACH = [[0.94, 0.90, 0.86], [0.92, 0.88, 0.84]];
+const DPF = { s2narrow: [[0.90, 0.80, 0.74], [0.88, 0.76, 0.70]], s2cover: [[0.88, 0.84, 0.82], [0.85, 0.82, 0.80]],
+  s4narrow: [[0.92, 0.81, 0.79], [0.90, 0.79, 0.78]], s4cover: [[0.93, 0.87, 0.85], [0.91, 0.86, 0.83]] };
+// 학생 피크: 카탈로그06 MEM-DT·MEM-DI(0.02B), 0.04B는 같은 식을 두 배 크기로
+const STU = { s2: { P: 0.02, label: '0.02B 학생', wu: 0.03, train: 0.97, infer: 0.3 }, s4: { P: 0.04, label: '0.04B 학생', wu: 0.06, train: 1.72, infer: 0.38 } };
+const tri = v => ({ t1: v[0], t2: v[1], t3: v[2] });
+function stuQ(c) {   // 검수를 생략하면 교사의 틀린 답까지 배운다: 검증 -0.03, 시험 -0.05
+  const b = DPF[c.ch.size + c.ch.cover], k = c.ch.check === 'skip';
+  return { val: tri(b[0].map(x => r2(x - (k ? 0.03 : 0)))), test: tri(b[1].map(x => r2(x - (k ? 0.05 : 0)))) };
+}
+const retain = c => { const t = stuQ(c).test; return [t.t1 / TEACH[1][0], t.t2 / TEACH[1][1], t.t3 / TEACH[1][2]]; };
+const stuId = c => `${c.id}-${c.ch.size}${c.ch.cover}${c.ch.check}@${c.attempt}`;
+const teacherName = s => `${s.base ? s.base.name : '기반 모델'}${s.nodes['R-L01'] ? ' + 지시 학습' : ''}`;
+export const PKG = { A: '작은 학생 중심', B: '자료·레시피 중심', C: '큰 모델 보관' };
+// 교사 출력 검수 카드 (25 §5.2 형식, 이 연구소의 언어 업무로 바꾼 창작 예시)
+export const CARDS = [['g01', '짧은 문장 완성', '회의 일정 문장을 자연스럽게 이음', true], ['g02', '양식 변환', '요청서 칸을 모두 채움', true], ['g03', '제품 안내', '설명서 근거를 인용', true],
+  ['g04', '양식 변환', '수량 단위를 바꿔 적음', false], ['g05', '짧은 문장 완성', '고유명사 철자 유지', true], ['g06', '제품 안내', '단종 제품의 옛 가격을 답함', false]];
 const lmName = c => `${SIZE[c.ch.size].label.split(' ')[0]} · ${CORPUS[c.ch.corpus]} · ${c.ch.ctx === 'long' ? '긴 문맥' : '짧은 문맥'}`;
 
 // 이야기 계약: 카탈로그05의 보수·수요를 그대로 쓴다. 해금 조건(after)을 채우면 게시판에 오른다.
-const done = (s, id) => !!s.c[id] && s.c[id].state === 'done';
+const done = (s, id) => (!!s.c[id] && s.c[id].state === 'done') || (s.known || []).includes(id);
+export const storyDone = done;
 export const STORY = {
   CT01: { tpl: 'reg', client: 0, reward: 1000, demand: 6, after: () => true },
   CT03: { tpl: 'clean', client: 0, reward: 1200, after: s => done(s, 'CT01') },
@@ -565,6 +687,9 @@ export const STORY = {
   CT07: { tpl: 'lm', client: 0, reward: 6000, demand: 8, after: s => done(s, 'CT05') && hasGpu(s) },
   CT08: { tpl: 'sft', client: 0, reward: 8000, demand: 10, after: s => done(s, 'CT07') },
   CT09: { tpl: 'rag', client: 0, reward: 10000, demand: 12, after: s => done(s, 'CT08') },
+  CT22: { tpl: 'distill', client: 0, reward: 24000, after: s => done(s, 'CT09') },
+  // 계승 준비: 이번 세대에서 학생을 납품했고 아직 패키지를 준비하지 않았을 때. 세대마다 다시 열린다
+  LG: { tpl: 'legacy', client: 0, reward: 0, after: s => !!s.student && s.student.gen === (s.generation || 1) && !s.legacy },
 };
 
 export const GLOSSARY = [
@@ -613,4 +738,9 @@ export const GLOSSARY = [
   ['WU', '학습 작업 단위', 'WU', '언어 모델 학습의 가상 작업량(6 × 파라미터 × 토큰 기준).', 'GPU PC는 1분에 0.027WU, GPU 서버는 1.836WU.', '실제 장비의 학습 시간 예측이 아님.'],
   ['pilot', '예비 실행', 'Pilot run', '본학습 전에 같은 설정으로 짧게 돌려 메모리·진행을 확인하는 실행.', '언어 모델 학습 전 1% 실행. 진행분은 본학습에 이어 씀.', '예비 실행 통과가 최종 품질을 보장하지 않음.'],
   ['NLL', '언어 손실(NLL)', 'Negative log-likelihood', '다음 토큰을 얼마나 잘 예측하는지 나타내는 손실. 낮을수록 좋음.', '기준선 2.80 대비 10% 이상 개선이 기준.', '손실이 낮아도 고객 업무 성공률은 따로 확인해야 함.'],
+  ['G71', '지식 증류', 'Knowledge distillation', '교사 출력을 이용해 별도의 학생을 학습하는 방법.', '경량 학생 납품, 세대 계승.', '교사 파라미터를 잘라 학생에게 나눠 주는 과정이 아님.'],
+  ['G72', '교사 모델', 'Teacher model', '학습 목표·출력 등의 정보를 제공하는 모델.', '연구소의 언어 모델이 교사 출력을 만듦.', '언제나 정확하지 않고, 모든 과제에서 학생보다 낫지도 않음.'],
+  ['G73', '학생 모델', 'Student model', '교사의 정보 등을 이용해 학습하는 별도 모델.', '0.02B·0.04B 학생, 새 초기화.', '교사와 같은 구조의 복사본일 필요가 없음.'],
+  ['retain', '유지율', 'Retention', '같은 시험에서 학생 점수를 교사 점수로 나눈 값.', '업무마다 ≥ 0.90 그리고 학생 점수 ≥ 0.80.', '지식이 몇 % 남았다는 뜻이 아니라 그 시험의 상대 성능.'],
+  ['legacy', '세대 계승', 'Succession', '선택한 자산을 가지고 새 연구소에서 다시 시작하는 게임 규칙.', '학생·레시피·보관 모델 중 하나를 중심으로 넘김. 연구 지식과 계보는 남음.', '기술적 증류와 다른 행위. 돈과 장비를 무제한 넘기지 않음.'],
 ];

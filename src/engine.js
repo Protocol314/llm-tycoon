@@ -1,19 +1,18 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.4.2';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData, storyDone, PKG } from './content.js?v=0.5.0';
 
 const EPS = 1e-9;
 const ok = { ok: true };
 const no = reason => ({ ok: false, reason });
 
-export function newGame(now = 0, seed = 1) {
+export function newGame(now = 0, seed = 1, first = true) {
   const s = {
     v: 2, content: CONTENT_VERSION, rev: 0, t: 0, wall: now, frac: 0, lab: 'ACTIVE', cash: 1000, name: '', fastSim: false, seed, gen: 0, delivered: 0,
-    devices: [{ id: 'd1', type: 'H00', no: 1, ready: true }], staff: [{ id: 'p1', role: 'founder' }], uid: 1,
+    devices: [{ id: 'd1', type: 'H00', no: 1, ready: true }], staff: [{ id: 'p1', role: 'founder' }], uid: 2,   // d1·p1은 이미 씀: 첫 구매가 d1과 겹치지 않게
     jobs: [], nodes: {}, c: {}, models: [], data: [], paid: [], log: [], logK: 0, ev: [], slotFix: true,
     stats: { rev: 0, cost: 0, served: 0, expired: 0 },
   };
-  addContract(s, 'CT01', STORY.CT01);
-  log(s, '연구소를 열었습니다. 첫 고객의 의뢰가 도착했습니다.');
+  if (first) { addContract(s, 'CT01', STORY.CT01); log(s, '연구소를 열었습니다. 첫 고객의 의뢰가 도착했습니다.'); }
   return s;
 }
 
@@ -33,9 +32,9 @@ export function addContract(s, id, { tpl, client, reward, demand }) {
 function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // 이야기 의뢰는 해금 조건을 채우면 게시판에 더하고, 나머지는 해금된 의뢰 틀에서 생성해 제안 3개를 유지
 function refill(s) {
-  for (const [id, st] of Object.entries(STORY)) if (!s.c[id] && st.after(s)) { addContract(s, id, st); log(s, `새 의뢰: ${s.c[id].client} · ${TEMPLATES[st.tpl].kind}`); }
-  if (s.c.CT01.state !== 'done') return;
-  const open = Object.keys(TEMPLATES).filter(k => !TEMPLATES[k].unlock || TEMPLATES[k].unlock(s));
+  for (const [id, st] of Object.entries(STORY)) if (!s.c[id] && !storyDone(s, id) && st.after(s)) { addContract(s, id, st); log(s, `새 의뢰: ${s.c[id].client} · ${TEMPLATES[st.tpl].kind}`); }
+  if (!storyDone(s, 'CT01')) return;
+  const open = Object.keys(TEMPLATES).filter(k => !TEMPLATES[k].internal && (!TEMPLATES[k].unlock || TEMPLATES[k].unlock(s)));
   while (offers(s).length < BOARD_SIZE) {
     const r = rand(s.seed * 7919 + ++s.gen), tpl = open[Math.floor(r() * open.length)], T = TEMPLATES[tpl];
     const c = addContract(s, `J${String(s.gen).padStart(2, '0')}`, { tpl, client: Math.floor(r() * T.clients.length) });
@@ -122,7 +121,7 @@ export function estimate(s, c) {
     // 선택 전 WU 단계는 0.1B 기준(예비 실행 + 본학습 = 1.2WU)으로 추정
     const j = { accel: safe(() => fn(st.accel, c), false), unit: st.wu ? 'wu' : 'du', gpu: !!(st.wu || st.mem), mem: safe(() => memOfStep(st, c, s), 0) };
     const rate = Math.max(st.wu ? 1e-4 : 0.1, ...ready.filter(d => fits(s, d, j)).map(d => devRate(s, d, j)));
-    if (st.prep) sec += PREP[st.prep] * 60 * c.pace;
+    if (st.prep) sec += PREP[st.prep] * 60 * c.pace * (s.recipe || 1);
     else if (st.du || st.wu) { const w = safe(() => duOf(st, c, s), NaN), dflt = st.wu ? 0.6 : 2; sec += (((Number.isFinite(w) ? w : dflt) * c.pace) / rate) * 60; }
   }
   return Math.ceil(sec);
@@ -137,7 +136,8 @@ export function ev(s, type, data = {}) { s.ev.push({ t: s.t, type, ...data }); i
 const safe = (f, dflt) => { try { return f(); } catch { return dflt; } };
 function addJob(s, c, st) {
   const j = { id: 'j' + s.uid++, cid: c.id, sid: st.id, name: st.name, who: null, dev: null, block: null };
-  if (st.prep) { const base = PREP[st.prep] * c.pace; Object.assign(j, { kind: 'prep', area: st.area, base, left: Math.ceil(base * 60), total: Math.ceil(base * 60) }); }
+  // 준비 시간 = 기본 × 의뢰 속도 × 계승 레시피 계수(하한 0.75, 09 §14)
+  if (st.prep) { const base = PREP[st.prep] * c.pace * (s.recipe || 1); Object.assign(j, { kind: 'prep', area: st.area, base, left: Math.ceil(base * 60), total: Math.ceil(base * 60) }); }
   else { const w = duOf(st, c, s) * c.pace; Object.assign(j, { kind: 'run', unit: st.wu ? 'wu' : 'du', gpu: !!(st.wu || st.mem), mem: memOfStep(st, c, s), accel: !!fn(st.accel, c, s), left: w, total: w }); }
   s.jobs.push(j);
 }
@@ -170,11 +170,11 @@ function complete(s, c, st) {
 }
 
 function deliver(s, c) {
-  const key = `gen1/${c.id}/delivery`;   // 보상 키에 모델 이름·버전을 넣지 않는다 (26 §8)
-  if (!s.paid.includes(key)) { s.paid.push(key); s.cash += c.reward; s.delivered++; }
+  const key = `gen${s.generation || 1}/${c.id}/delivery`, inner = TEMPLATES[c.tpl].internal;   // 보상 키: 세대·의뢰 ID (모델 이름·버전은 넣지 않음, 26 §8·17 §12)
+  if (!inner && !s.paid.includes(key)) { s.paid.push(key); s.cash += c.reward; s.delivered++; }
   c.state = 'done'; c.doneAt = s.t;
   if (c.demand) c.svc = { dev: c.ch.dev, share: c.ch.share, q: 0, acc: 0, cap: 0, served: 0, rev: 0, exp: 0, start: s.t };
-  log(s, `${c.client} 납품 완료 · 일회금 ${c.reward.toLocaleString()}C${c.demand ? ', 서비스 시작' : ''}`);
+  log(s, inner ? `${TEMPLATES[c.tpl].kind} 완료` : `${c.client} 납품 완료 · 일회금 ${c.reward.toLocaleString()}C${c.demand ? ', 서비스 시작' : ''}`);
   ev(s, 'contract_release', { cid: c.id, tpl: c.tpl, v: c.v, attempt: c.attempt, ch: c.ch });
   refill(s);
 }
@@ -274,6 +274,30 @@ export function sync(s, now, speed = 1) {
   ev(s, 'offline_resume', { away: Math.round(dt), applied, lab: s.lab });
   return { away: dt, applied, skipped: Math.max(0, dt - OFFLINE_CAP), cash: s.cash - b.cash, rev: s.stats.rev - b.rev, cost: s.stats.cost - b.cost,
     lines: s.log.filter(l => l.k > b.k).map(l => l.text).reverse(), lab: s.lab };
+}
+
+// ── 세대 계승 (14 §12~13, 17 §12): 새 세대 상태를 끝까지 만든 뒤 한 번에 바꿔 끼운다(반쪽 전환 없음) ──
+// 남는 것: 연구 지식, 이미 한 이야기 의뢰(기초를 다시 강제하지 않음), 계보, 연구소 이름, 레시피 계수. 현금·장비·직원·고객은 새로 시작.
+// 패키지 A: 학생을 SBC에서 바로 서비스, B: 준비 시간 ×0.75(한 번 얻으면 유지, 더 곱하지 않음), C: 기반 모델 보관(GPU 장비가 있으면 사용).
+export function nextGen(s) {
+  const g = (s.generation || 1) + 1, pkg = s.legacy.pkg;
+  const f = newGame(s.wall, (s.seed * 31 + g) >>> 0, false);
+  const known = Object.keys(STORY).filter(id => !TEMPLATES[STORY[id].tpl].internal && storyDone(s, id));
+  Object.assign(f, {
+    generation: g, t: s.t, rev: s.rev + 1, name: s.name, nodes: { ...s.nodes }, known, ev: s.ev, recipe: pkg === 'B' ? 0.75 : s.recipe || 1,
+    base: pkg === 'C' && s.base ? { ...s.base, archived: true } : null, student: pkg === 'A' ? s.student : null,
+    lineage: [...(s.lineage || []), { gen: s.generation || 1, name: s.name || 'LLM 타이쿤', t: s.t, delivered: s.delivered, cash: Math.round(s.cash),
+      devices: s.devices.length, nodes: Object.keys(s.nodes).length, student: s.student ? s.student.name : null, base: s.base ? s.base.name : null, pkg }],
+  });
+  if (pkg === 'A') {
+    const c = addContract(f, 'S1', { tpl: 'student', client: 0 });
+    Object.assign(c, { state: 'done', doneAt: f.t });
+    c.svc = { dev: 'd1', share: shareFor(f, c, f.devices[0]), q: 0, acc: 0, cap: 0, served: 0, rev: 0, exp: 0, start: f.t };
+  }
+  log(f, `${g}세대 연구소를 열었습니다 (패키지: ${PKG[pkg]}). 연구 지식 ${Object.keys(f.nodes).length}개와 계보를 이어받았고, 현금·장비·고객은 새로 시작합니다.`);
+  ev(f, 'generation_start', { gen: g, pkg });
+  refill(f);
+  return f;
 }
 
 // ── 명령 (UI는 상태를 직접 고치지 않는다) ──
@@ -406,6 +430,12 @@ const CMD = {
   name(s, { name }) { s.name = String(name || '').trim().slice(0, 20); },
   fast(s) { s.fastSim = true; },
   // 저장을 불러온 뒤: 새로 해금된 이야기 의뢰를 게시판에 반영하고, v0.4.1 전 기본값(25%)으로 올라간 서비스를 장비별 기본 몫으로 한 번 보정
+  succeed(s) {
+    if (!s.legacy) return no('계승 패키지를 먼저 준비하세요.');
+    const f = nextGen(s);                       // 실패하면 여기서 예외가 나고 지금 세대는 그대로
+    for (const k of Object.keys(s)) delete s[k];
+    Object.assign(s, f);
+  },
   refresh(s) {
     if (!s.slotFix) {
       s.slotFix = true; let n = 0;

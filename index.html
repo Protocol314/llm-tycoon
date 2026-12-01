@@ -9,8 +9,8 @@
 <title>LLM 타이쿤</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=0.4.2">
-<script type="module" src="src/app.js?v=0.4.2"></script>
+<link rel="stylesheet" href="style.css?v=0.5.0">
+<script type="module" src="src/app.js?v=0.5.0"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -128,6 +128,11 @@
 <dialog id="away" aria-labelledby="a-t"><div class="dlg">
   <div class="dlg-head"><h2 id="a-t">자리를 비운 동안</h2><button class="icon-btn" data-act="close" aria-label="닫기"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div class="dlg-body" id="a-body"></div>
+</div></dialog>
+
+<dialog id="gen-dlg" aria-labelledby="gen-t"><div class="dlg">
+  <div class="dlg-head"><h2 id="gen-t">새 세대 시작</h2><button class="icon-btn" data-act="close" aria-label="닫기"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="gen-body"></div>
 </div></dialog>
 
 <noscript>이 게임은 JavaScript가 필요합니다.</noscript>

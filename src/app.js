@@ -1,6 +1,6 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.4.2';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION } from './content.js?v=0.4.2';
+import * as E from './engine.js?v=0.5.0';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone } from './content.js?v=0.5.0';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -26,13 +26,13 @@ const LAB = { ACTIVE: ['운영 중', 'ok'], PAUSED: ['일시정지', 'warn'], SU
 const BLOCK = { staff: '인력 대기: 맞는 담당이 다른 준비 중', device: '장비 대기: 다른 작업이 장비 사용 중', share: '장비 시간이 모두 서비스에 예약됨', reserve: '예비금 보호로 정지: 현금이 예비금보다 적음', memory: 'GPU 메모리 대기: 학습 피크가 들어갈 GPU가 없거나 서비스가 메모리를 차지함' };
 const pct = j => 1 - j.left / j.total;
 const jobText = j => (j.block ? BLOCK[j.block] : !j.who && !j.dev ? '시작 대기' : `${Math.floor(pct(j) * 100)}% · 남은 ${dur(j.kind === 'run' ? E.etaOf(s, j) : j.left)}`);
-const who = j => (j.kind === 'run' ? (j.dev ? `${E.devName(E.dev(s, j.dev))}${j.unit === 'wu' ? ' · 언어 모델 학습' : E.gpuOn(s, E.dev(s, j.dev), j) ? ' · GPU 가속' : ''}` : '장비 배정 대기') : j.who ? ROLES[s.staff.find(p => p.id === j.who).role].name : `${AREA[j.area]} 담당 필요`);
+const who = j => (j.kind === 'run' ? (j.dev ? `${E.devName(E.dev(s, j.dev))}${j.unit === 'wu' ? ' · GPU 언어 모델 작업' : E.gpuOn(s, E.dev(s, j.dev), j) ? ' · GPU 가속' : ''}` : '장비 배정 대기') : j.who ? ROLES[s.staff.find(p => p.id === j.who).role].name : `${AREA[j.area]} 담당 필요`);
 const income = () => Object.values(s.c).reduce((a, c) => { if (!c.svc) return a; const hw = HW[E.dev(s, c.svc.dev).type]; return a + Math.min(c.demand, (hw.su * EFF * c.svc.share) / c.supr) * c.price; }, 0);
 const todoCount = () => E.active(s).filter(c => c.fail || E.needsChoice(c)).length;
 
 // ── 1초마다 바뀌는 숫자만 직접 갱신 (구조 변화가 없으면 다시 그리지 않음) ──
 const LIVE = {
-  name: () => s.name || 'LLM 타이쿤',
+  name: () => `${s.name || 'LLM 타이쿤'}${(s.generation || 1) > 1 ? ` · ${s.generation}세대` : ''}`,
   state: () => LAB[s.lab][0],
   cash: () => C(s.cash),
   margin: () => C(s.cash - E.reserve(s)),
@@ -192,7 +192,7 @@ function contract(c) {
   return h`<article>
     <div class="c-head"><span class="badge-ic">${ic(c.icon, 'lg')}</span><div class="grow"><p class="small muted">${c.id} · ${T.kind} · ${ic(T.icon)}</p><h2>${c.client}</h2></div></div>
     <p class="ask">${c.ask}</p>
-    <div class="chips"><span class="chip">${ic('coin')}일회금 ${c.reward.toLocaleString()}C</span>${c.demand ? h`<span class="chip">${ic('server')}서비스 ${c.demand}건/분 × ${c.price}C</span>` : ''}
+    <div class="chips"><span class="chip">${ic('coin')}${E.tplOf(c).internal ? '보수 없음 · 선택 프로젝트' : `일회금 ${c.reward.toLocaleString()}C`}</span>${c.demand ? h`<span class="chip">${ic('server')}서비스 ${c.demand}건/분 × ${c.price}C</span>` : ''}
       <span class="chip due">${ic('clock')}<span data-live="due:${c.id}"></span></span><span class="chip">${ic('eval')}${c.quality}</span></div>
     <ol class="stepper" aria-label="단계 ${steps.length}개">${steps.map((st, i) => { const k = status(c, i);
       return h`<li><button class="${k}" data-act="sel" data-cid="${c.id}" data-i="${i}" title="${i + 1}. ${st.name}" aria-label="${i + 1}단계 ${st.name}: ${ST[k][0]}" ${i === sel ? raw('aria-current="step"') : ''}>${k === 'done' ? ic('check') : i + 1}</button></li>`; })}</ol>
@@ -203,7 +203,7 @@ function contract(c) {
 
 function stepCard(c, st, i) {
   const k = status(c, i), cur = i === c.i, job = cur && s.jobs.find(j => j.cid === c.id), note = c.notes[st.id], n = st.research && NODES[st.research];
-  const cost = st.prep ? `준비 ${dur(PREP[st.prep] * 60 * c.pace)} · ${AREA[st.area]} 담당` : st.du || st.wu ? (() => { let v; try { v = E.duOf(st, c, s); } catch { v = null; } const acc = (() => { try { return typeof st.accel === 'function' ? st.accel(c) : st.accel; } catch { return false; } })(); return !Number.isFinite(v) ? '실행량은 선택에 따라' : st.wu ? `학습 ${+(v * c.pace).toFixed(4)}WU · GPU 피크 ${E.memOfStep(st, c, s)}GB` : `실행 ${+(v * c.pace).toFixed(3)}DU · ${acc ? 'GPU 가속 가능' : '장비 CPU'}`; })() : '결정';
+  const cost = st.prep ? `준비 ${dur(PREP[st.prep] * 60 * c.pace * (s.recipe || 1))} · ${AREA[st.area]} 담당` : st.du || st.wu ? (() => { let v; try { v = E.duOf(st, c, s); } catch { v = null; } const acc = (() => { try { return typeof st.accel === 'function' ? st.accel(c) : st.accel; } catch { return false; } })(); return !Number.isFinite(v) ? '실행량은 선택에 따라' : st.wu ? `학습 ${+(v * c.pace).toFixed(4)}WU · GPU 피크 ${E.memOfStep(st, c, s)}GB` : `실행 ${+(v * c.pace).toFixed(3)}DU · ${acc ? 'GPU 가속 가능' : '장비 CPU'}`; })() : '결정';
   return h`<section class="step-card ${cur ? 'now' : ''}" aria-live="polite">
     <div class="st-title"><span class="badge-ic ${ST[k][1] === 'accent' ? '' : ST[k][1]}">${ic(st.icon || 'flask')}</span><div class="grow"><p class="small muted">${i + 1}/${E.tplOf(c).steps.length}단계 · ${cost}</p><h3>${st.name}</h3></div><span class="pill ${ST[k][1]}">${ST[k][0]}</span></div>
     ${n && k !== 'skip' ? h`<p class="small"><b>해결할 문제</b> ${n.problem} <span class="muted">→ 새로 할 수 있는 것: ${n.unlock}</span></p>` : ''}
@@ -299,7 +299,18 @@ function lossCurve(c) {
 }
 function metricResults(c, ms, V) {
   const T = E.tplOf(c);
-  return h`<div class="results"><h3>${ic(T.icon)}후보 비교</h3><p class="small muted">${V.note}</p>${T.tokens ? tokenView(V) : ''}${T.curve && c.ch.fam === 'mlp' && ms.length ? lossCurve(c) : ''}${ms.length ? metricTable(E.metricsOf(c), ms) : ''}</div>`;
+  return h`<div class="results"><h3>${ic(T.icon)}후보 비교</h3><p class="small muted">${V.note}</p>${T.tokens ? tokenView(V) : ''}${T.teacher ? distillView(c, ms) : ''}${T.curve && c.ch.fam === 'mlp' && ms.length ? lossCurve(c) : ''}${ms.length ? metricTable(E.metricsOf(c), ms) : ''}</div>`;
+}
+// 증류 결과 (14 §9·§17): 같은 봉인 시험의 학생 ÷ 교사 유지율, 교사 출력 검수 카드
+function distillView(c, ms) {
+  const tch = ms.find(m => m.base && m.m.test), stu = ms.find(m => !m.base && m.m.test), names = E.metricsOf(c).map(mt => mt.label);
+  const ret = tch && stu ? ['t1', 't2', 't3'].map(k => stu.m.test[k] / tch.m.test[k]) : null;
+  const cards = c.notes.D9 ? h`<details class="hint" data-k="cards-${c.id}" ${openAttr(`cards-${c.id}`, true)}><summary class="small">교사 출력 검수 카드 (예시 6장)</summary>
+    <ul class="list">${CARDS.map(([id, task, what, okk]) => h`<li><span class="pill ${okk ? 'ok' : 'bad'}">${okk ? '승인' : '거절'}</span><div class="grow"><p class="small"><b>${id}</b> · ${task}</p><p class="small muted">${what}</p></div></li>`)}</ul>
+    <p class="small muted">교사가 만든 답이라고 정답은 아닙니다. 틀린 출력은 거르고, 어려운 유형은 버리지 않습니다.</p></details>`
+    : c.ch.check === 'skip' && c.notes.D7 ? h`<p class="note warn small">검수를 생략해 교사가 틀린 출력도 학생 자료에 섞였습니다.</p>` : '';
+  return h`${ret ? h`<p class="small"><b>유지율</b> (학생 ÷ 교사, 같은 봉인 시험): ${ret.map((r, i) => h`<span class="ret">${names[i]} <span class="${r >= 0.9 ? 'pass' : 'miss'}">${r.toFixed(3)}</span></span>`)}</p>` : ''}
+    ${cards}<p class="small muted">학생은 교사의 파라미터 일부를 잘라 받은 것이 아닙니다. 교사의 예제와 검증된 정답으로 따로 학습했습니다.</p>`;
 }
 function confTable(ms, k) {
   const rows = ms.flatMap(m => Object.entries(m.m).map(([key, r]) => { const [kind, th] = key.split('_'), okR = r.recall >= k.recall, okP = r.precision >= k.precision;
@@ -324,12 +335,41 @@ function viewModels() {
     return h`<details class="group" data-k="${k}" ${openAttr(k, c.id === ui.cid)}><summary><span class="badge-ic ${c.state === 'done' ? 'ok' : ''}">${ic(c.icon)}</span>
       <span class="grow"><b>${c.client}</b> <span class="small muted">${c.id} · ${E.tplOf(c).kind}</span><br><span class="small muted">자료 ${ds.length} · 후보 ${ms.filter(m => !m.base).length} · ${outcome(c)}</span></span>${ic('chevron', 'chev')}</summary>
       <div class="group-body"><ul class="list">${ds.map(d => h`<li><span class="badge-ic muted">${ic('data')}</span><div class="grow"><p class="small"><b>${d.id.split('·')[1]}</b></p><p class="small muted">${d.desc}</p></div></li>`)}</ul>
-        ${ms.length ? (E.tplOf(c).metrics ? metricTable(E.metricsOf(c), ms) : c.tpl === 'reg' ? compare(ms) : confTable(ms, E.varOf(c).crit)) : ''}</div></details>`; })}
+        ${ms.length && E.tplOf(c).teacher ? distillView(c, ms) : ''}${ms.length ? (E.tplOf(c).metrics ? metricTable(E.metricsOf(c), ms) : c.tpl === 'reg' ? compare(ms) : confTable(ms, E.varOf(c).crit)) : ''}</div></details>`; })}
   <p class="small muted">점수는 같은 의뢰·같은 시험끼리만 나란히 놓습니다. 모든 결과는 게임 내 결과 예시이며 실제 모델 학습 결과가 아닙니다.</p>`;
 }
 
+function lineageView() {
+  const L = s.lineage || [], g = s.generation || 1;
+  return h`<div class="sec"><div class="sec-head"><h2>${ic('book')}계보 · ${g}세대</h2>${s.recipe && s.recipe < 1 ? h`<span class="small muted">준비 시간 ×${s.recipe}</span>` : ''}</div>
+    ${s.legacy ? h`<div class="note ok small"><p>계승 패키지 준비됨: <b>${PKG[s.legacy.pkg]}</b>. 새 세대를 시작해도 되고, 지금 연구소를 계속해도 됩니다.</p><div class="row"><button class="btn primary sm" data-act="gen">${ic('play')}새 세대 비교·시작</button></div></div>`
+      : h`<p class="small muted">${s.student && s.student.gen === g ? '학생을 납품했습니다. 의뢰 게시판의 "세대 계승 준비"로 패키지를 만들 수 있습니다.' : '경량 학생을 납품하면 세대 계승 준비 프로젝트가 열립니다. 계승은 선택이며, 하지 않아도 계속 성장할 수 있습니다.'}</p>`}
+    ${s.base && s.base.archived ? h`<p class="small">보관 모델: ${s.base.name} ${hasGpu(s) ? '(GPU 장비에서 사용 가능)' : '· GPU 장비를 갖추면 사용'}</p>` : ''}
+    ${s.c.S1 ? h`<p class="small">이전 세대 학생: ${s.student ? s.student.name : '학생 모델'} · SBC 현장 서비스</p>` : ''}
+    ${L.length ? h`<ul class="list">${L.map(x => h`<li><span class="badge-ic muted">${ic('book')}</span><div class="grow"><p class="small"><b>${x.gen}세대 · ${x.name}</b> → 넘긴 패키지 ${PKG[x.pkg]}</p>
+      <p class="small muted">납품 ${x.delivered}건 · 연구 ${x.nodes}개 · 장비 ${x.devices}대 · 마지막 현금 ${x.cash.toLocaleString()}C${x.student ? ` · 학생 ${x.student}` : ''}${x.base ? ` · 기반 ${x.base}` : ''}</p></div></li>`)}</ul>` : ''}</div>`;
+}
+// 세대 전환 비교 (14 §12): 지금 연구소와 새 연구소를 나란히. 되돌릴 수 없으니 저장 내보내기를 먼저 권함
+function genCompare() {
+  const p = s.legacy.pkg, svcs = Object.values(s.c).filter(c => c.svc), g = s.generation || 1;
+  const rows = [
+    ['장비', `${s.devices.length}대 (${[...new Set(s.devices.map(d => HW[d.type].short))].join('·')})`, 'SBC 1대'],
+    ['현금', C(s.cash), '1,000C'],
+    ['운영 중 서비스', `${svcs.length}개 · ${C(income())}/분`, p === 'A' ? '학생 현장 서비스 1개 (분당 3건 × 0.4C)' : '없음'],
+    ['직원', `${s.staff.length}명`, '창업자 1명'],
+    ['연구 지식', `${Object.keys(s.nodes).length}개`, `${Object.keys(s.nodes).length}개 그대로 (이미 한 연구는 다시 하지 않음)`],
+    ['준비 시간', `×${s.recipe || 1}`, `×${p === 'B' ? 0.75 : s.recipe || 1}`],
+    ['모델', [s.base && `기반 ${s.base.name}`, s.student && `학생 ${s.student.name}`].filter(Boolean).join(', ') || '-', p === 'A' ? `학생 ${s.student.name} (SBC에서 바로 실행)` : p === 'C' ? `기반 ${s.base.name} 보관 (GPU 장비를 사면 사용)` : '없음 (새로 학습)'],
+    ['의뢰', '지금 고객과 게시판', '기초 이야기 의뢰는 건너뛰고 게시판 의뢰부터'],
+  ];
+  return h`<table class="tbl"><thead><tr><th>항목</th><th>지금 (${g}세대)</th><th>새 연구소 (${g + 1}세대)</th></tr></thead><tbody>${rows.map(r => h`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`)}</tbody></table>
+    <p class="small">지금 연구소는 계보 기록으로 남고, 새 연구소로 돈·장비를 보내지 않습니다. 지금 고객의 매출도 새 연구소에서는 생기지 않습니다.</p>
+    <p class="note warn small">되돌릴 수 없습니다. 지금 상태를 남기려면 먼저 저장 파일을 내보내세요.</p>
+    <div class="row"><button class="btn sm" data-act="export-save">저장 파일 내보내기</button><button class="btn primary sm" data-act="gen-go" style="margin-left:auto">${g + 1}세대 시작</button></div>`;
+}
+
 function viewResearch() {
-  return h`<p class="small muted">연구는 별도 포인트가 아니라 준비 시간과 실제 실험 증거로 완료됩니다. 완료는 그 방법을 쓸 권한일 뿐 좋은 모델을 자동으로 주지 않습니다.</p>
+  return h`${lineageView()}<p class="small muted">연구는 별도 포인트가 아니라 준비 시간과 실제 실험 증거로 완료됩니다. 완료는 그 방법을 쓸 권한일 뿐 좋은 모델을 자동으로 주지 않습니다.</p>
   <ul class="list">${Object.entries(NODES).map(([id, n]) => { const pre = n.pre.filter(p => !s.nodes[p]); const [l, k] = s.nodes[id] ? ['완료', 'ok'] : pre.length ? ['선행 필요', 'muted'] : ['가능', 'info'];
     return h`<li><details class="gl" style="border:0;width:100%" data-k="rn-${id}" ${openAttr(`rn-${id}`)}><summary><span class="pill ${k}">${l}</span><b>${n.name}</b><span class="small muted">${id}</span></summary><div>
       <p><b>해결할 문제</b> ${n.problem}</p><p><b>새로 할 수 있는 것</b> ${n.unlock}</p><p><b>대가</b> ${n.cost}</p><p><b>완료 증거</b> ${n.evidence}</p>
@@ -340,7 +380,7 @@ function viewResearch() {
 function offerCard(c) {
   const T = E.tplOf(c), newRes = new Set(T.steps.filter(st => st.research && !st.when && !s.nodes[st.research]).map(st => st.research)).size;
   return h`<article class="offer"><div class="top-row"><span class="badge-ic">${ic(c.icon)}</span><div class="grow"><h3>${c.client}</h3><p class="small muted">${ic(T.icon)} ${T.kind} · ${c.id}</p>
-    <div class="facts"><span>일회금 <b>${c.reward.toLocaleString()}C</b></span>${c.demand ? h`<span>서비스 <b>${C(c.demand * c.price)}/분</b></span>` : h`<span>반복 서비스 없음</span>`}<span>예상 작업 <b>${dur(E.estimate(s, c))}</b></span><span>납기 <b>${c.deadline}분</b></span>${newRes ? h`<span>새 연구 <b>${newRes}개</b></span>` : ''}${c.needsGpu ? h`<span class="pill warn">GPU 장비 필요</span>` : ''}</div></div></div>
+    <div class="facts">${T.internal ? h`<span><b>보수 없음</b> · 선택 프로젝트</span>` : h`<span>일회금 <b>${c.reward.toLocaleString()}C</b></span>${c.demand ? h`<span>서비스 <b>${C(c.demand * c.price)}/분</b></span>` : h`<span>반복 서비스 없음</span>`}`}<span>예상 작업 <b>${dur(E.estimate(s, c))}</b></span><span>납기 <b>${c.deadline}분</b></span>${newRes ? h`<span>새 연구 <b>${newRes}개</b></span>` : ''}${c.needsGpu ? h`<span class="pill warn">GPU 장비 필요</span>` : ''}</div></div></div>
     <p class="small" style="margin-top:6px">${c.ask}</p>
     ${c.expired ? h`<p class="note warn small">지난 수락은 납기를 넘겼습니다. 만든 자료·모델은 남아 있어 이어서 진행합니다.</p>` : ''}
     <div class="row"><span class="small muted">기준: ${c.quality}</span><button class="btn primary sm" data-act="accept" data-cid="${c.id}" style="margin-left:auto">수락</button></div></article>`;
@@ -354,7 +394,7 @@ function viewBoard() {
       : h`<p class="small muted">결정할 일이 없습니다. ${E.active(s).length ? '승인한 작업이 자동으로 진행 중입니다.' : '아래 의뢰를 수락해 보세요.'}</p>`}</div>
   <div class="sec"><div class="sec-head"><h2>${ic('board')}의뢰 게시판</h2><span class="small muted">납품 ${s.delivered}건</span></div>
     ${E.offers(s).map(c => offerCard(c))}
-    ${s.c.CT01.state !== 'done' ? h`<p class="small muted">첫 의뢰를 납품하면 새 의뢰가 계속 들어옵니다.</p>` : ''}</div>
+    ${!storyDone(s, 'CT01') ? h`<p class="small muted">첫 의뢰를 납품하면 새 의뢰가 계속 들어옵니다.</p>` : ''}</div>
   ${done.length ? h`<details class="sec" data-k="done" ${openAttr('done')}><summary class="small">완료한 의뢰 ${done.length}건</summary><ul class="list">${done.map(c => h`<li><span class="badge-ic ok">${ic(c.icon)}</span><div class="grow"><p class="small"><b>${c.client}</b> · ${E.tplOf(c).kind}</p><p class="small muted">${c.reward.toLocaleString()}C${c.svc ? ' · 서비스 운영 중' : ''}</p></div></li>`)}</ul></details>` : ''}
   <div class="sec"><div class="sec-head"><h2>${ic('clock')}최근 기록</h2></div><ol class="log">${s.log.slice(0, 6).map(l => h`<li><time>${clock(l.t)}</time><span>${l.text}</span></li>`)}</ol></div>`;
 }
@@ -389,7 +429,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 // ── 저장 (현재본 + 직전 정상본, 체크섬은 손상 감지용) ──
 const fnv = str => { let x = 0x811c9dc5; for (let i = 0; i < str.length; i++) x = Math.imul(x ^ str.charCodeAt(i), 16777619); return (x >>> 0).toString(16); };
-const valid = st => st && st.v === 2 && Number.isFinite(st.t) && st.t >= 0 && Number.isFinite(st.cash) && st.cash >= 0 && st.c && st.c.CT01 && Array.isArray(st.devices) && Array.isArray(st.jobs);
+const valid = st => st && st.v === 2 && Number.isFinite(st.t) && st.t >= 0 && Number.isFinite(st.cash) && st.cash >= 0 && st.c && (st.c.CT01 || st.generation > 1) && Array.isArray(st.devices) && Array.isArray(st.jobs);
 const envelope = () => { const body = JSON.stringify(s); return { kind: 'llm-tycoon-save', sum: fnv(body), body }; };
 // 체크섬 확인 뒤, v0.2.0 저장에 남은 대시 문구(로그·단계 기록)를 새 표기로 바꿔 읽는다
 function unwrap(env) { if (!env || fnv(env.body) !== env.sum) return null; const st = JSON.parse(env.body.replace(/ \u2014 /g, ' · ').replace(/[\u2014\u2013]/g, '-')); if (!valid(st)) return null; const n = {}; for (const d of st.devices) if (d.no == null) d.no = n[d.type] = (n[d.type] || 0) + 1; return st; }
@@ -442,6 +482,8 @@ const ACT = {
   gloss: () => { closePop(); $('#g-q').value = ''; renderGloss(); $('#gloss').showModal(); },
   close: (d, b) => b.closest('dialog').close(),
   settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; $('#settings').showModal(); },
+  gen: () => { $('#gen-body').innerHTML = String(genCompare()); $('#gen-dlg').showModal(); },
+  'gen-go': () => { if (cmd({ type: 'succeed' }).ok) { Object.assign(ui, { draft: {}, msg: {}, sel: {}, cid: null, pane: 'board', view: 'work' }); $('#gen-dlg').close(); render(); toast(`${s.generation}세대 연구소를 열었습니다. 의뢰 게시판에서 시작하세요.`); } },
   'export-log': () => download(`llm-tycoon-beta-log-${s.t}.json`, betaLog()),
   'export-save': () => download(`llm-tycoon-save-${s.t}.json`, envelope()),
   import: () => $('#import-file').click(),

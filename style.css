@@ -262,3 +262,7 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .tok { font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 0 6px; background: var(--surface-2); }
 .tok.next { border-style: dashed; color: var(--muted); }
 .cand { display: inline-block; margin-right: 10px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+/* v0.5: 유지율 표시 */
+.ret { display: inline-block; margin-right: 10px; } .ret .pass { color: var(--ok); font-weight: 600; } .ret .miss { color: var(--bad); font-weight: 600; }
+#gen-dlg .tbl td:first-child { white-space: nowrap; color: var(--muted); }
