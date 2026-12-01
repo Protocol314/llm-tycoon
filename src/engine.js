@@ -1,31 +1,63 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, CONTRACTS, EFF, OFFLINE_CAP, SELL_RATE, CONTENT_VERSION, addData } from './content.js';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.2.0';
 
 const EPS = 1e-9;
 const ok = { ok: true };
 const no = reason => ({ ok: false, reason });
 
-export function newGame(now = 0) {
+export function newGame(now = 0, seed = 1) {
   const s = {
-    v: 1, content: CONTENT_VERSION, rev: 0, t: 0, wall: now, frac: 0, lab: 'ACTIVE', cash: 1000, name: '', fastSim: false,
+    v: 2, content: CONTENT_VERSION, rev: 0, t: 0, wall: now, frac: 0, lab: 'ACTIVE', cash: 1000, name: '', fastSim: false, seed, gen: 0, delivered: 0,
     devices: [{ id: 'd1', type: 'H00', ready: true }], staff: [{ id: 'p1', role: 'founder' }], uid: 1,
     jobs: [], nodes: {}, c: {}, models: [], data: [], paid: [], log: [], logK: 0, ev: [],
     stats: { rev: 0, cost: 0, served: 0, expired: 0 },
   };
-  for (const id in CONTRACTS) s.c[id] = { id, state: 'offer', i: 0, ch: {}, made: {}, notes: {}, attempt: 1, fail: null, svc: null };
-  log(s, '연구소를 열었습니다. 첫 고객의 요청이 도착했습니다.');
+  addContract(s, 'CT01', STORY.CT01);
+  log(s, '연구소를 열었습니다. 첫 고객의 의뢰가 도착했습니다.');
   return s;
 }
 
-// ── 조회 helper (UI도 사용) ──
-export const dev = (s, id) => s.devices.find(d => d.id === id);
-export const stepOf = (c, i = c.i) => CONTRACTS[c.id].steps[i];
-export const optsOf = (g, c) => (typeof g.options === 'function' ? g.options(c) : g.options);
-export const duOf = (st, c) => (typeof st.du === 'function' ? st.du(c) : st.du);
-export const svcShare = (s, id) => Object.values(s.c).reduce((a, c) => a + (c.svc && c.svc.dev === id ? c.svc.share : 0), 0);
-export const offers = s => Object.values(s.c).filter(c => c.state === 'offer' && CONTRACTS[c.id].unlock(s));
+// ── 의뢰 인스턴스 (상태에 저장, 단계·판정은 TEMPLATES에서) ──
+const round50 = v => Math.max(50, Math.round(v / 50) * 50);
+export function addContract(s, id, { tpl, client, reward, demand }) {
+  const T = TEMPLATES[tpl], cl = T.clients[client], pace = paceFor(s.delivered);
+  const c = { id, tpl, v: cl.v, client: cl.name, icon: cl.icon, ask: cl.ask, pace, story: id.startsWith('CT'),
+    reward: reward ?? round50(T.base * (0.5 + pace)), demand: demand ?? T.demand, price: T.price || 0, supr: T.supr || 0, mem: T.mem || 0,
+    term: T.term, reqDeadline: T.reqDeadline || 30, deadline: Math.max(15, Math.round(T.deadline * pace)),
+    state: 'offer', i: 0, ch: {}, made: {}, notes: {}, attempt: 1, fail: null, svc: null, born: s.t };
+  c.quality = T.quality(c);
+  s.c[id] = c;
+  return c;
+}
+// 결정론적 난수 (mulberry32): 같은 저장·같은 순번이면 같은 의뢰
+function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function refill(s) {
+  if (s.c.CT01.state !== 'done') return;
+  for (const id of ['CT03', 'CT02']) if (!s.c[id]) { addContract(s, id, STORY[id]); log(s, `새 의뢰: ${s.c[id].client} — ${TEMPLATES[s.c[id].tpl].kind}`); }
+  while (offers(s).length < BOARD_SIZE) {
+    const r = rand(s.seed * 7919 + ++s.gen), tpl = ['reg', 'cls', 'clean'][Math.floor(r() * 3)], T = TEMPLATES[tpl];
+    const c = addContract(s, `J${String(s.gen).padStart(2, '0')}`, { tpl, client: Math.floor(r() * T.clients.length) });
+    log(s, `새 의뢰: ${c.client} — ${T.kind} (일회금 ${c.reward.toLocaleString()}C)`);
+  }
+}
 
-// 분당 운영비. max=true면 모든 장비 최대 부하(다음 1초 지불 가능성 검사용, 17 §6.1)
+// ── 조회 helper (UI도 사용) ──
+export const tplOf = c => TEMPLATES[c.tpl];
+export const varOf = c => TEMPLATES[c.tpl].variants[c.v];
+export const dev = (s, id) => s.devices.find(d => d.id === id);
+export const stepOf = (c, i = c.i) => TEMPLATES[c.tpl].steps[i];
+const fn = (v, c) => (typeof v === 'function' ? v(c) : v);
+export const groupsOf = (ch, c) => fn(ch.groups, c);
+export const optsOf = (g, c) => fn(g.options, c);
+export const qOf = (ch, c) => fn(ch.q, c);
+export const duOf = (st, c) => fn(st.du, c);
+export const skipped = (s, st) => !!(st.research && s.nodes[st.research]);
+export const svcShare = (s, id) => Object.values(s.c).reduce((a, c) => a + (c.svc && c.svc.dev === id ? c.svc.share : 0), 0);
+export const offers = s => Object.values(s.c).filter(c => c.state === 'offer');
+export const active = s => Object.values(s.c).filter(c => c.state === 'active');
+export const needsChoice = c => { const st = stepOf(c); return c.state === 'active' && !c.fail && !!st && !!st.choice && !c.made[st.id]; };
+
+// 분당 운영비. max=true면 모든 장비 최대 부하(정지 판단용, 17 §6.1)
 export function burn(s, max = false) {
   let c = 0;
   for (const d of s.devices) c += HW[d.type].idle + HW[d.type].slope * (max ? 1 : Math.min(1, svcShare(s, d.id)));
@@ -34,7 +66,6 @@ export function burn(s, max = false) {
 }
 export const reserve = (s, extra = 0) => Math.max(300, 60 * (burn(s) + extra));   // 10 §9.1
 
-// 실행 작업의 분당 진행률(장비 미배정이면 가장 빠른 장비 기준 추정)
 export function rateOf(s, j) {
   if (j.kind !== 'run') return 60;
   const ds = j.dev ? [dev(s, j.dev)] : s.devices.filter(d => d.ready);
@@ -42,24 +73,36 @@ export function rateOf(s, j) {
 }
 export const etaOf = (s, j) => { const r = rateOf(s, j); return r > 0 ? Math.ceil((j.left / r) * 60 - EPS) : Infinity; };
 
+// 남은 자동 작업 시간 추정(초): 준비는 창업자 기준, 실행은 지금 가장 빠른 장비 기준. 결정·대기 시간은 제외.
+export function estimate(s, c) {
+  const rate = Math.max(...s.devices.filter(d => d.ready).map(d => HW[d.type].du * (1 - svcShare(s, d.id))), 0.1);
+  let sec = 0;
+  for (const st of TEMPLATES[c.tpl].steps.slice(c.i)) {
+    if (skipped(s, st)) continue;
+    if (st.prep) sec += PREP[st.prep] * 60 * c.pace;
+    else if (st.du) { let du; try { du = duOf(st, c); } catch { du = 2; } sec += (((Number.isFinite(du) ? du : 2) * c.pace) / rate) * 60; }
+  }
+  return Math.ceil(sec);
+}
+
 // ── 기록 ──
 function bump(s) { s.rev++; }
 function log(s, text) { s.log.unshift({ k: ++s.logK, t: s.t, text }); s.log.length = Math.min(s.log.length, 60); }
 export function ev(s, type, data = {}) { s.ev.push({ t: s.t, type, ...data }); if (s.ev.length > 2000) s.ev.shift(); }
 
-// ── 계약 진행 ──
+// ── 의뢰 진행 ──
 function addJob(s, c, st) {
   const j = { id: 'j' + s.uid++, cid: c.id, sid: st.id, name: st.name, who: null, dev: null, block: null };
-  if (st.prep) Object.assign(j, { kind: 'prep', area: st.area, base: PREP[st.prep], left: PREP[st.prep] * 60, total: PREP[st.prep] * 60 });
-  else Object.assign(j, { kind: 'run', left: duOf(st, c), total: duOf(st, c) });
+  if (st.prep) { const base = PREP[st.prep] * c.pace; Object.assign(j, { kind: 'prep', area: st.area, base, left: Math.ceil(base * 60), total: Math.ceil(base * 60) }); }
+  else Object.assign(j, { kind: 'run', left: duOf(st, c) * c.pace, total: duOf(st, c) * c.pace });
   s.jobs.push(j);
 }
 
 function progress(s, c) {
-  const steps = CONTRACTS[c.id].steps;
+  const steps = TEMPLATES[c.tpl].steps;
   while (c.state === 'active' && !c.fail && c.i < steps.length) {
     const st = steps[c.i];
-    if (st.skip && s.nodes[st.node]) { c.notes[st.id] = '이미 확보한 연구 — 재청구 없음'; c.i++; continue; }
+    if (skipped(s, st)) { c.notes[st.id] = '이미 확보한 연구 — 재청구 없음'; c.i++; continue; }
     if (st.choice && !c.made[st.id]) return;          // 결정 대기
     if (!st.prep && !st.du) { complete(s, c, st); continue; }
     if (!s.jobs.some(j => j.cid === c.id)) addJob(s, c, st);
@@ -74,7 +117,7 @@ function complete(s, c, st) {
     const g = st.gate(c);
     c.notes[st.id] = g.text;
     ev(s, 'evaluation', { cid: c.id, sid: st.id, pass: g.pass });
-    if (!g.pass) { c.fail = { sid: st.id, text: g.text }; log(s, `${CONTRACTS[c.id].name}: 독립 시험 미달 — 납품 보상 없음. 모델과 보고서는 남아 있습니다.`); return; }
+    if (!g.pass) { c.fail = { sid: st.id, text: g.text }; log(s, `${c.client}: 검사 미달 — 납품 보상 없음. 모델·자료는 남아 있습니다.`); return; }
   }
   if (st.node && !s.nodes[st.node]) { s.nodes[st.node] = s.t; log(s, `연구 완료: ${NODES[st.node].name}`); }
   if (st.deliver) deliver(s, c);
@@ -82,12 +125,13 @@ function complete(s, c, st) {
 }
 
 function deliver(s, c) {
-  const def = CONTRACTS[c.id], key = `gen1/${c.id}/delivery`;   // 보상 키에 모델 이름·버전을 넣지 않는다 (26 §8)
-  if (!s.paid.includes(key)) { s.paid.push(key); s.cash += def.reward; }
+  const key = `gen1/${c.id}/delivery`;   // 보상 키에 모델 이름·버전을 넣지 않는다 (26 §8)
+  if (!s.paid.includes(key)) { s.paid.push(key); s.cash += c.reward; s.delivered++; }
   c.state = 'done'; c.doneAt = s.t;
-  if (def.demand) c.svc = { dev: c.ch.dev, share: c.ch.share, q: 0, acc: 0, cap: 0, served: 0, rev: 0, exp: 0, start: s.t };
-  log(s, `${def.name} 납품 완료 — 일회금 ${def.reward.toLocaleString()}C${def.demand ? ', 서비스 시작' : ''}`);
-  ev(s, 'contract_release', { cid: c.id, attempt: c.attempt, ch: c.ch });
+  if (c.demand) c.svc = { dev: c.ch.dev, share: c.ch.share, q: 0, acc: 0, cap: 0, served: 0, rev: 0, exp: 0, start: s.t };
+  log(s, `${c.client} 납품 완료 — 일회금 ${c.reward.toLocaleString()}C${c.demand ? ', 서비스 시작' : ''}`);
+  ev(s, 'contract_release', { cid: c.id, tpl: c.tpl, v: c.v, attempt: c.attempt, ch: c.ch });
+  refill(s);
 }
 
 function finish(s, j) {
@@ -114,12 +158,12 @@ export function step(s) {
     if (low && j.kind !== 'install') j.block = 'reserve';
     else if (j.kind === 'run') {
       if (!j.dev) {
-        const free = s.devices.filter(d => d.ready && !busyD.has(d.id) && svcShare(s, d.id) < 1);
+        const free = s.devices.filter(d => d.ready && !busyD.has(d.id) && svcShare(s, d.id) < 1 - EPS);
         const d = free.sort((a, b) => HW[b.type].du * (1 - svcShare(s, b.id)) - HW[a.type].du * (1 - svcShare(s, a.id)))[0];
         if (d) { j.dev = d.id; busyD.add(d.id); bump(s); }
       }
       const share = j.dev ? 1 - svcShare(s, j.dev) : 0;
-      if (!j.dev) j.block = 'device';
+      if (!j.dev) j.block = s.devices.some(d => d.ready && !busyD.has(d.id)) ? 'share' : 'device';
       else if (share <= EPS) j.block = 'share';
       else { j.left -= (HW[dev(s, j.dev).type].du * share) / 60; use[j.dev] += share; j.block = null; }
     } else {
@@ -137,17 +181,17 @@ export function step(s) {
   let rev = 0;
   for (const c of Object.values(s.c)) {
     const v = c.svc; if (!v) continue;
-    const def = CONTRACTS[c.id], hw = HW[dev(s, v.dev).type];
-    v.acc += def.demand / 60;
+    const hw = HW[dev(s, v.dev).type];
+    v.acc += c.demand / 60;
     const n = Math.floor(v.acc + EPS); v.acc -= n; v.q += n;               // 분수 도착 누적 (26 §2)
-    const per = (hw.su * EFF * v.share) / 60 / def.supr;                    // 처리 가능 요청/초
+    const per = (hw.su * EFF * v.share) / 60 / c.supr;                      // 처리 가능 요청/초
     v.cap = Math.min(v.cap + per, Math.max(1, per));
     const served = Math.min(v.q, Math.floor(v.cap + EPS));
     v.cap -= served; v.q -= served;
-    const lim = Math.max(1, Math.floor(per * def.reqDeadline));             // mvp: 기한을 넘길 대기 요청은 만료
+    const lim = Math.max(1, Math.floor(per * c.reqDeadline));               // mvp: 기한을 넘길 대기 요청은 만료
     if (v.q > lim) { v.exp += v.q - lim; s.stats.expired += v.q - lim; v.q = lim; }
-    v.served += served; v.rev += served * def.price; rev += served * def.price; s.stats.served += served;
-    use[v.dev] += (served * def.supr) / ((hw.su * EFF) / 60);
+    v.served += served; v.rev += served * c.price; rev += served * c.price; s.stats.served += served;
+    use[v.dev] += (served * c.supr) / ((hw.su * EFF) / 60);
   }
 
   let cost = 0;
@@ -157,11 +201,11 @@ export function step(s) {
   s.t++;
 
   for (const j of s.jobs.filter(j => j.left <= EPS)) { finish(s, j); bump(s); }
-  for (const c of Object.values(s.c)) {
-    if (c.state === 'active' && s.t > c.due) {              // 완료 시각 = 기한이면 기한 내 (17 §6.2)
+  for (const c of active(s)) {
+    if (s.t > c.due) {              // 완료 시각 = 기한이면 기한 내 (17 §6.2)
       s.jobs = s.jobs.filter(j => j.cid !== c.id);
       c.state = 'offer'; c.expired = true; c.fail = null;
-      log(s, `${CONTRACTS[c.id].name}: 납기를 넘겨 계약이 종료됐습니다. 만든 자료·모델은 남아 있어 다시 수락할 수 있습니다.`);
+      log(s, `${c.client}: 납기를 넘겨 의뢰가 게시판으로 돌아갔습니다. 만든 자료·모델은 남아 있습니다.`);
       ev(s, 'contract_expired', { cid: c.id }); bump(s);
     }
   }
@@ -189,13 +233,14 @@ export function sync(s, now, speed = 1) {
 // ── 명령 (UI는 상태를 직접 고치지 않는다) ──
 const CMD = {
   accept(s, { cid }) {
-    const c = s.c[cid], def = CONTRACTS[cid];
-    if (!c || c.state !== 'offer' || !def.unlock(s)) return no('수락할 수 없는 계약입니다.');
-    Object.assign(c, { state: 'active', acceptedAt: s.t, due: s.t + def.deadline * 60, expired: false });
-    addData(s, ...def.ds);
-    log(s, `${def.name} 계약을 수락했습니다. 납기 ${def.deadline}분.`);
-    ev(s, 'contract_accept', { cid });
+    const c = s.c[cid];
+    if (!c || c.state !== 'offer') return no('수락할 수 없는 의뢰입니다.');
+    Object.assign(c, { state: 'active', acceptedAt: s.t, due: s.t + c.deadline * 60, expired: false });
+    addData(s, `${c.id}·원본@1`, `${c.client} 제공 자료 · 원본(덮어쓰지 않음)`);
+    log(s, `${c.client} 의뢰를 수락했습니다. 납기 ${c.deadline}분.`);
+    ev(s, 'contract_accept', { cid, tpl: c.tpl, v: c.v });
     progress(s, c);
+    refill(s);
   },
   choose(s, { cid, sid, pick }) {
     const c = s.c[cid], st = c && stepOf(c);
@@ -208,8 +253,8 @@ const CMD = {
       Object.assign(c.ch, { dev: d.id, share });
     } else {
       const next = {};
-      for (const g of st.choice.groups) {
-        const v = pick && pick[g.key], vals = [].concat(v || []), opts = optsOf(g, c);
+      for (const g of groupsOf(st.choice, c)) {
+        const vals = [].concat((pick && pick[g.key]) || []), opts = optsOf(g, c);
         if (!vals.length || (!st.choice.multi && vals.length > 1)) return no('선택하지 않은 항목이 있습니다.');
         for (const id of vals) {
           const o = opts.find(o => o.id === id);
@@ -227,10 +272,10 @@ const CMD = {
   retry(s, { cid }) {
     const c = s.c[cid];
     if (!c || !c.fail) return no('다시 시도할 실패가 없습니다.');
-    const steps = CONTRACTS[cid].steps, from = steps.findIndex(x => x.id === CONTRACTS[cid].retryFrom);
+    const steps = TEMPLATES[c.tpl].steps, from = steps.findIndex(x => x.id === TEMPLATES[c.tpl].retryFrom);
     for (const st of steps.slice(from)) { delete c.made[st.id]; delete c.notes[st.id]; }
     Object.assign(c, { i: from, fail: null, attempt: c.attempt + 1 });
-    log(s, `${CONTRACTS[cid].name}: 새 실험 #${c.attempt}을 준비합니다. 독립 시험은 새 버전(@${c.attempt})으로 봅니다.`);
+    log(s, `${c.client}: 새 실험 #${c.attempt}을 준비합니다. 독립 시험은 새 버전(@${c.attempt})으로 봅니다.`);
     ev(s, 'recovery_action', { cid, attempt: c.attempt });
     progress(s, c);
   },
@@ -243,14 +288,15 @@ const CMD = {
     const id = 'd' + s.uid++;
     s.cash -= hw.price;
     s.devices.push({ id, type, ready: false });
-    s.jobs.push({ id: 'j' + s.uid++, kind: 'install', area: 'ops', name: `${hw.name} 설치·검증`, target: id, base: 5, left: 300, total: 300, who: null, block: null });
-    log(s, `${hw.name} 구매 (${hw.price.toLocaleString()}C). 설치·검증 5분이 필요합니다.`);
+    s.jobs.push({ id: 'j' + s.uid++, kind: 'install', area: 'ops', name: `${hw.name} 설치·검증`, target: id, base: 1, left: 60, total: 60, who: null, block: null });
+    log(s, `${hw.name} 구매 (${hw.price.toLocaleString()}C). 설치·검증 1분이 필요합니다.`);
     ev(s, 'buy', { type });
   },
   sell(s, { id }) {
     const d = dev(s, id);
     if (!d) return no('없는 장비입니다.');
-    if (svcShare(s, id) > 0) return no('서비스가 이 장비를 쓰고 있습니다. 서비스를 다른 장비로 옮긴 뒤 매각하세요.');
+    if (s.devices.length === 1) return no('마지막 장비는 매각할 수 없습니다.');
+    if (svcShare(s, id) > 0) return no('서비스가 이 장비를 쓰고 있습니다. 서비스를 옮기거나 끝낸 뒤 매각하세요.');
     if (s.jobs.some(j => j.dev === id)) return no('실행 중인 작업이 이 장비를 쓰고 있습니다.');
     s.jobs = s.jobs.filter(j => j.target !== id);
     s.devices.splice(s.devices.indexOf(d), 1);
@@ -287,7 +333,14 @@ const CMD = {
     if (!v || !d || !d.ready) return no('옮길 수 없습니다.');
     if (svcShare(s, to) + v.share > 1 + EPS) return no('대상 장비의 예약 합이 100%를 넘습니다.');
     v.dev = to;
-    log(s, `${CONTRACTS[cid].name} 서비스를 ${HW[d.type].name}로 옮겼습니다.`);
+    log(s, `${s.c[cid].client} 서비스를 ${HW[d.type].name}로 옮겼습니다.`);
+  },
+  endService(s, { cid }) {
+    const c = s.c[cid];
+    if (!c || !c.svc) return no('운영 중인 서비스가 아닙니다.');
+    c.svc = null;
+    log(s, `${c.client} 서비스를 끝냈습니다. 장비 시간이 연구에 돌아갑니다.`);
+    ev(s, 'service_end', { cid });
   },
   // auto: 테스트 속도의 '결정 대기 자동 정지'(25 §2.2). 저장에 남겨 새로고침 뒤에도 자동 재개되게 한다.
   pause(s, { auto }) { if (s.lab !== 'ACTIVE') return no('이미 멈춰 있습니다.'); s.lab = 'PAUSED'; s.autoPaused = !!auto; if (!auto) log(s, '연구소 전체 일시정지'); },

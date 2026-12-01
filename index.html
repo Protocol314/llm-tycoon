@@ -3,72 +3,124 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#18191b" media="(prefers-color-scheme: dark)">
-<meta name="description" content="작은 회귀 모델로 첫 고객을 얻고 연구소를 키우는 경영 시뮬레이션 (웹 MVP v0.1)">
+<meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17181a" media="(prefers-color-scheme: dark)">
+<meta name="description" content="작은 회귀 모델로 첫 고객을 얻고 AI 연구소를 키우는 경영 시뮬레이션 (웹 베타)">
 <title>LLM 타이쿤</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<script type="module" src="src/app.js"></script>
+<link rel="stylesheet" href="style.css?v=0.2.0">
+<script type="module" src="src/app.js?v=0.2.0"></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 10v10h16V10"/><path d="M3 4h18l-1.5 6h-15z"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v3M11 3v3M14 3v3"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="11" rx="1"/><path d="M3 9h18M12 9v11"/><path d="M12 9C10 5 6 5 6.5 7.5S12 9 12 9s4-4 5.5-1.5S12 9 12 9"/></symbol>
+  <symbol id="i-flower" viewBox="0 0 24 24"><circle cx="12" cy="8" r="1.6"/><circle cx="12" cy="4.6" r="1.8"/><circle cx="15.4" cy="8" r="1.8"/><circle cx="12" cy="11.4" r="1.8"/><circle cx="8.6" cy="8" r="1.8"/><path d="M12 13.2V21M12 17.5c-1.5-1.8-3.8-2-5-1.2 1 1.8 3.4 2.2 5 1.2z"/></symbol>
+  <symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 20h8M9 7c0-2 2-2 2-4M13 7c0-2 2-2 2-4"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h2l2.5 11h11L21 7H6.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M11 21v-3h2v3"/></symbol>
+  <symbol id="i-factory" viewBox="0 0 24 24"><path d="M3 21V11l5 3v-3l5 3V7l8 4v10z"/><path d="M7 17h2M12 17h2M17 17h2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16M4 5v14"/><path d="M7 15l4-4 3 3 6-7"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5L16 12l-2.5-.5L13 9z"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="11" rx="2"/><path d="M7 12h5M7 15h3"/><circle cx="16.5" cy="13" r="1"/></symbol>
+  <symbol id="i-gpu" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><path d="M5 17v2M8 17v2"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></symbol>
+  <symbol id="i-data" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3 2.5 7 2.5s7-1.1 7-2.5V6M5 12c0 1.4 3 2.5 7 2.5s7-1.1 7-2.5"/></symbol>
+  <symbol id="i-model" viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="2"/><circle cx="5.5" cy="17" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/><path d="M7.4 7.8l2.8 3.2M7.4 16.2l2.8-3.2M14 12h2.5"/></symbol>
+  <symbol id="i-eval" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="1"/><rect x="4" y="14" width="16" height="6" rx="1"/><path d="M8 7h.01M8 17h.01M12 10v4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></symbol>
+  <symbol id="i-lab" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="i-bench" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="3" rx=".5"/><path d="M5 12v8M19 12v8M7 9V5h4v4M14 9V6h3v3"/></symbol>
+  <symbol id="i-fast" viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM12 6l7 6-7 6z"/></symbol>
+</svg>
+
 <header class="top">
-  <div class="brand"><strong data-live="name">LLM 타이쿤</strong> <span class="pill ok" data-live="state">운영 중</span></div>
-  <div class="tools">
-    <button class="btn sm" data-act="toggle" data-live="toggle">일시정지</button>
-    <button class="btn sm" data-act="gloss">용어</button>
-    <button class="btn sm" data-act="settings">설정</button>
-  </div>
+  <div class="brand"><svg class="logo" aria-hidden="true"><use href="#i-model"/></svg><strong data-live="name">LLM 타이쿤</strong> <span class="pill ok" data-live="state">운영 중</span></div>
   <dl class="kpis">
     <div><dt>현금</dt><dd data-live="cash">–</dd></div>
     <div title="현금 − 예비금. 이 아래로 쓰면 연구 작업이 멈춥니다."><dt>가용 현금</dt><dd data-live="margin">–</dd></div>
-    <div title="실행 중 / 전체 작업"><dt>실행 작업</dt><dd data-live="jobs">–</dd></div>
+    <div><dt>서비스 매출</dt><dd data-live="income">–</dd></div>
     <div><dt>게임 시각</dt><dd data-live="clock">–</dd></div>
   </dl>
+  <div class="tools">
+    <button class="btn sm" data-act="toggle" aria-label="일시정지 또는 재개"><svg class="i" aria-hidden="true"><use data-live-href="toggleicon" href="#i-pause"/></svg><span class="lbl" data-live="toggle">일시정지</span></button>
+    <button class="btn sm" data-act="speed" aria-label="시뮬레이션 속도 바꾸기"><svg class="i" aria-hidden="true"><use href="#i-fast"/></svg><span data-live="speed">1×</span></button>
+    <button class="btn sm" data-act="gloss" aria-label="용어집"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg><span class="lbl">용어</span></button>
+    <button class="btn sm" data-act="settings" aria-label="설정"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="lbl">설정</span></button>
+  </div>
 </header>
-<nav class="tabs" aria-label="주요 영역">
-  <button data-act="tab" data-tab="lab">연구소</button>
-  <button data-act="tab" data-tab="contracts">계약 <span class="count" data-live="pend"></span></button>
-  <button data-act="tab" data-tab="models">모델·자료</button>
-  <button data-act="tab" data-tab="research">연구</button>
-  <button data-act="tab" data-tab="infra">인프라</button>
+
+<div class="app" id="app" data-pane="bench">
+  <section class="pane" id="pane-lab" aria-label="연구소"></section>
+  <section class="pane" id="pane-bench" aria-label="작업대"></section>
+  <section class="pane" id="pane-board" aria-label="의뢰 게시판"></section>
+</div>
+
+<nav class="tabs" aria-label="화면 전환">
+  <button data-act="pane" data-pane="lab"><svg class="i" aria-hidden="true"><use href="#i-lab"/></svg>연구소</button>
+  <button data-act="pane" data-pane="bench"><svg class="i" aria-hidden="true"><use href="#i-bench"/></svg>작업대 <span class="count" data-live="pend"></span></button>
+  <button data-act="pane" data-pane="board"><svg class="i" aria-hidden="true"><use href="#i-board"/></svg>의뢰 <span class="count" data-live="offers"></span></button>
 </nav>
-<main id="main" tabindex="-1"></main>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
+<div id="pop" class="pop" role="dialog" aria-labelledby="pop-t" hidden>
+  <div class="pop-head"><strong id="pop-t"></strong><button class="icon-btn" data-act="pop-close" aria-label="용어 설명 닫기"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div id="pop-body"></div>
+  <button class="link" data-act="gloss">전체 용어집 보기</button>
+</div>
+
 <dialog id="settings" aria-labelledby="set-t"><form method="dialog" class="dlg">
-  <h2 id="set-t">설정</h2>
-  <label class="field">연구소 이름 (선택, 20자) <input id="lab-name" maxlength="20" autocomplete="off"></label>
-  <fieldset><legend>시뮬레이션 속도</legend>
-    <label class="opt"><input type="radio" name="speed" value="1"><span><b>1배속</b><br><span class="small muted">기본. 현실 1초 = 게임 1초</span></span></label>
-    <label class="opt"><input type="radio" name="speed" value="10"><span><b>10배속 (테스트)</b><br><span class="small muted">베타에서 긴 대기를 줄일 때</span></span></label>
-    <label class="opt"><input type="radio" name="speed" value="60"><span><b>60배속 (테스트)</b><br><span class="small muted">게임 1분이 현실 1초</span></span></label>
-    <p class="small muted">테스트 속도를 한 번이라도 켜면 저장에 “테스트 속도 사용” 표시가 남습니다. 자리를 비운 시간은 항상 1배속, 최대 24시간만 반영합니다.</p>
-  </fieldset>
-  <h3>베타 테스트</h3>
-  <p class="small">플레이 로그에는 게임 시각·선택·차단·완료 기록과 화면 크기만 들어갑니다. 이름·연락처·기기 식별 정보는 넣지 않으며, 파일은 직접 전달할 때만 밖으로 나갑니다.</p>
-  <div class="row">
-    <button type="button" class="btn" data-act="export-log">베타 로그 내보내기</button>
-    <button type="button" class="btn" data-act="export-save">저장 파일 내보내기</button>
-    <button type="button" class="btn" data-act="import">저장 파일 가져오기</button>
-    <input type="file" id="import-file" accept="application/json,.json" hidden>
+  <div class="dlg-head"><h2 id="set-t">설정</h2><button class="icon-btn" aria-label="닫기"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body">
+    <label class="field">연구소 이름 (선택, 20자) <input id="lab-name" maxlength="20" autocomplete="off"></label>
+    <fieldset><legend>시뮬레이션 속도</legend>
+      <label class="opt"><input type="radio" name="speed" value="1"><span><b>1배속</b><br><span class="small muted">기본. 현실 1초 = 게임 1초</span></span></label>
+      <label class="opt"><input type="radio" name="speed" value="10"><span><b>10배속 (테스트)</b><br><span class="small muted">결정이 필요하면 자동으로 멈춥니다</span></span></label>
+      <label class="opt"><input type="radio" name="speed" value="60"><span><b>60배속 (테스트)</b><br><span class="small muted">게임 1분이 현실 1초</span></span></label>
+      <p class="small muted">테스트 속도를 한 번이라도 켜면 저장에 표시가 남습니다. 자리를 비운 시간은 항상 1배속, 최대 24시간만 반영합니다.</p>
+    </fieldset>
+    <h3>베타 테스트</h3>
+    <p class="small">플레이 로그에는 게임 시각·선택·차단·완료 기록과 화면 크기만 들어갑니다. 이름·연락처·기기 식별 정보는 없으며, 직접 전달할 때만 밖으로 나갑니다.</p>
+    <div class="row">
+      <button type="button" class="btn" data-act="export-log">베타 로그 내보내기</button>
+      <button type="button" class="btn" data-act="export-save">저장 파일 내보내기</button>
+      <button type="button" class="btn" data-act="import">저장 파일 가져오기</button>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </div>
+    <h3>처음부터</h3>
+    <button type="button" class="btn danger" data-act="reset">새 게임 시작</button>
   </div>
-  <h3>처음부터</h3>
-  <button type="button" class="btn danger" data-act="reset">새 게임 시작</button>
-  <div class="row end"><button class="btn primary">닫기</button></div>
 </form></dialog>
 
 <dialog id="gloss" aria-labelledby="g-t"><div class="dlg">
-  <div class="row between"><h2 id="g-t">용어</h2><button class="btn" data-act="close">닫기</button></div>
-  <input id="g-q" type="search" placeholder="한글·영문·약어로 검색" aria-label="용어 검색">
-  <div id="g-list"></div>
+  <div class="dlg-head"><h2 id="g-t">용어집</h2><button class="icon-btn" data-act="close" aria-label="닫기"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body"><input id="g-q" type="search" placeholder="한글·영문·약어로 검색" aria-label="용어 검색"><div id="g-list"></div></div>
 </div></dialog>
 
 <dialog id="away" aria-labelledby="a-t"><div class="dlg">
-  <h2 id="a-t">자리를 비운 동안</h2>
-  <div id="a-body"></div>
-  <div class="row end"><button class="btn primary" data-act="close">확인</button></div>
+  <div class="dlg-head"><h2 id="a-t">자리를 비운 동안</h2><button class="icon-btn" data-act="close" aria-label="닫기"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-body" id="a-body"></div>
 </div></dialog>
 
 <noscript>이 게임은 JavaScript가 필요합니다.</noscript>
