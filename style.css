@@ -136,7 +136,8 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); margin: 4px 0 
 .c-head .grow { flex: 1; min-width: 0; }
 .c-head h2 { font-size: 17px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 12px; background: var(--surface-2); font-size: 12px; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 12px; background: var(--surface-2); font-size: 12px; white-space: nowrap; max-width: 100%; }
+.chip:last-child { white-space: normal; }   /* 품질 기준 칩은 길어서 줄바꿈 */
 .chip.due { background: var(--warn-bg); color: var(--warn); font-weight: 600; }
 .ask { font-size: 14px; color: var(--muted); margin: 6px 0 4px; }
 .stepper { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -254,3 +255,10 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .chart .curve-t { fill: none; stroke: var(--accent); stroke-width: 2; }
 .chart .curve-v { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 6 4; }
 .chart .ck { stroke: var(--border); stroke-dasharray: 2 3; }
+
+/* v0.4: 토큰 미니 보기 */
+.tokens { margin: 8px 0; }
+.tok-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.tok { font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 0 6px; background: var(--surface-2); }
+.tok.next { border-style: dashed; color: var(--muted); }
+.cand { display: inline-block; margin-right: 10px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }

@@ -1,6 +1,6 @@
 // 콘텐츠 정의 - 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
 // 실행 중에는 바꾸지 않는다. 의뢰 인스턴스는 상태에 저장하고, 단계·판정 함수는 여기 틀(TEMPLATES)에서 찾는다.
-export const CONTENT_VERSION = 'mvp-0.3';
+export const CONTENT_VERSION = 'mvp-0.4';
 export const EFF = 0.675;          // kernel .75 × io .90 - SU에만 적용 (09 §5, 26 §3)
 export const OFFLINE_CAP = 86400;  // 24시간 (17 §10)
 export const SELL_RATE = 0.5;      // mvp: 매각가 = 구매가 50%
@@ -10,9 +10,11 @@ export const paceFor = tier => Math.min(1, 0.15 + 0.05 * tier);   // mvp: 납품
 export const HW = {
   H00: { name: '싱글보드 컴퓨터', short: 'SBC', tile: 'SBC', icon: 'chip', price: 800, du: 1, su: 60, ram: 8, idle: 0.146, slope: 0.092 },
   H01: { name: '미니PC', short: '미니PC', tile: '미니PC', icon: 'box', price: 2000, du: 4, su: 240, ram: 32, idle: 0.4725, slope: 0.575 },
-  // gpu.train: '학습 가속기 운용' 연구 뒤 신경망·CNN 학습(가속 가능 작업)의 DU/분. mvp-0.3 가안: GPU 1장 40, 같은 노드 2장은 09 §5의 0.85 효율로 68
-  H02: { name: 'GPU PC', short: 'GPU PC', tile: 'GPU', icon: 'gpu', price: 10000, du: 8, su: 400, ram: 64, idle: 2.15, slope: 4.025, gpu: { n: 1, vram: 24, train: 40 } },
-  H03: { name: '워크스테이션', short: '워크스테이션', tile: 'WS', icon: 'gpu', price: 60000, du: 16, su: 1200, ram: 128, idle: 5.07, slope: 10.58, gpu: { n: 2, vram: 48, train: 68 } },
+  // gpu.train: '학습 가속기 운용' 연구 뒤 신경망·CNN 학습(가속 가능 작업)의 DU/분. mvp 가안: GPU 한 장의 명목 WU × 1,000, 같은 노드 여러 장은 × 0.85 (09 §3·§5)
+  // wu: 언어 모델 학습 WU/분 = 명목 WU × kernel .75 × io .90 (× 여러 장 .85). 카탈로그06의 H02 .027과 같은 식. vram은 GPU 한 장 기준
+  H02: { name: 'GPU PC', short: 'GPU PC', tile: 'GPU', icon: 'gpu', price: 10000, du: 8, su: 400, ram: 64, idle: 2.15, slope: 4.025, gpu: { n: 1, vram: 24, train: 40 }, wu: 0.027 },
+  H03: { name: '워크스테이션', short: '워크스테이션', tile: 'WS', icon: 'gpu', price: 60000, du: 16, su: 1200, ram: 128, idle: 5.07, slope: 10.58, gpu: { n: 2, vram: 48, train: 136 }, wu: 0.0918 },
+  H04: { name: 'GPU 서버', short: 'GPU 서버', tile: '서버', icon: 'server', price: 360000, du: 64, su: 8000, ram: 512, idle: 21.6, slope: 57.6, gpu: { n: 8, vram: 80, train: 2720 }, wu: 1.836 },
 };
 export const ROLES = {
   founder: { name: '창업자', salary: 0, areas: null, factor: 1 },
@@ -20,7 +22,7 @@ export const ROLES = {
   ml: { name: 'ML 엔지니어', salary: 6, areas: ['model'], factor: 0.85, desc: '모델 준비를 동시에 하나 더, 모델 준비 시간 ×0.85' },
 };
 export const AREA = { data: '자료', model: '모델', ops: '운영' };
-export const PREP = { brief: 2, routine: 5 };
+export const PREP = { brief: 2, routine: 5, advanced: 15 };
 export const hasGpu = s => s.devices.some(d => d.ready && HW[d.type].gpu);
 
 // 연구 노드 - 화면 순서는 28 §4.1: 해결할 문제 → 바꿀 수 있는 것 → 대가 → 완료 증거 → 기술 이름
@@ -42,6 +44,22 @@ export const NODES = {
   'R-T06': { name: '정칙화·조기 종료', pre: ['R-A04', 'R-E02'], prep: 'routine', problem: '오래 학습할수록 새 자료에서 오히려 나빠질 수 있습니다.', unlock: '일반화 개선 도구(체크포인트 선택)', cost: '훈련 점수와 새 자료 성능', evidence: '과적합 후보의 개선 비교' },
   'R-H01': { name: '학습 가속기 운용', pre: ['R-A04'], prep: 'routine', problem: 'GPU를 사도 어떤 작업을 어떻게 올릴지 모르면 빨라지지 않습니다.', unlock: 'GPU 작업 배치(신경망·CNN 학습 가속)', cost: '장비·전력과 가속 가능 작업', evidence: '예비 실행과 장치별 메모리 통과' },
   'R-V01': { name: 'CNN·시각 입력', pre: ['R-A04', 'R-D03'], prep: 'routine', problem: '사진처럼 픽셀이 이어진 입력을 다룰 구조가 없습니다.', unlock: '이미지 분류 모델', cost: '자료 다양성과 해상도', evidence: '이미지 그룹 분할과 분류 평가' },
+  'R-D05': { name: '중복·출처 검사', pre: ['R-D03'], prep: 'routine', problem: '같은 문장이 여러 번 섞이면 모델이 한쪽으로 쏠립니다.', unlock: '중복 제거와 출처 태그', cost: '처리량 감소와 다양성 유지', evidence: '중복 제거 전후 분포' },
+  'R-D06': { name: '자료 버전·계보', pre: ['R-D02'], prep: 'routine', problem: '어느 모델이 어떤 자료 버전으로 학습했는지 추적하기 어렵습니다.', unlock: '여러 버전의 계보·재사용 관리', cost: '관리 비용과 추적 가능성', evidence: '학습에 사용한 자료 버전 비교' },
+  'R-T02': { name: '실험 재현 기록', pre: ['R-D06', 'R-E02'], prep: 'routine', problem: '같은 설정으로 다시 돌려도 같은 결과가 나오는지 확인할 수 없습니다.', unlock: '반복 재현·조건별 비교', cost: '실험 수와 재현 확인 비용', evidence: '구성 해시와 반복 결과' },
+  'R-T04': { name: '옵티마이저 선택', pre: ['R-T03', 'R-T02'], prep: 'routine', problem: '큰 모델은 단순한 경사 하강만으로 안정적으로 수렴하지 않습니다.', unlock: 'SGD·Adam 계열 프리셋', cost: '수렴과 상태 메모리', evidence: '같은 조건의 설정 비교' },
+  'R-T05': { name: '학습률 일정', pre: ['R-T04'], prep: 'routine', problem: '학습 초반에 크게 흔들리거나 후반에 너무 느려집니다.', unlock: 'warmup·감쇠 계획', cost: '초기 안정성과 진행 속도', evidence: '시간별 학습률·손실 기록' },
+  'R-D07': { name: '토큰화·어휘', pre: ['R-D05', 'R-D06'], prep: 'routine', problem: '문장을 모델이 다룰 조각으로 나누는 규칙이 없습니다.', unlock: '토크나이저 버전', cost: '시퀀스 길이·어휘·호환성', evidence: '같은 문장의 토큰화 비교' },
+  'R-A05': { name: '임베딩 표현', pre: ['R-T03', 'R-D07'], prep: 'routine', problem: '토큰 번호만으로는 비슷한 말끼리의 관계를 담을 수 없습니다.', unlock: '토큰·항목의 벡터 표현', cost: '어휘 크기와 메모리', evidence: '임베딩 사양과 토크나이저 연결' },
+  'R-A07': { name: '어텐션·위치 정보', pre: ['R-A05'], prep: 'advanced', problem: '문장 안에서 멀리 떨어진 말의 관계와 순서를 담지 못합니다.', unlock: '관계와 순서의 표현', cost: '문맥 길이와 계산 비용', evidence: '순서가 다른 입력의 비교' },
+  'R-A08': { name: 'Transformer 블록', pre: ['R-A07', 'R-T04'], prep: 'advanced', problem: '어텐션을 쌓아 큰 모델을 만들 설계 틀이 없습니다.', unlock: 'encoder·decoder 템플릿', cost: '깊이·폭·문맥 비용', evidence: '작은 블록 예비 실험' },
+  'R-T07': { name: '자기지도 언어 목표', pre: ['R-A08', 'R-D07'], prep: 'routine', problem: '정답 라벨이 없는 문장 자료로 무엇을 배우게 할지 정하지 못했습니다.', unlock: '다음 토큰·마스킹 목표 구분', cost: '목적에 맞는 데이터 구성', evidence: '입력·타깃 생성 과정 확인' },
+  'R-T08': { name: '언어 사전학습 계획', pre: ['R-T07', 'R-T05'], prep: 'advanced', problem: '모델 크기와 처리할 토큰 수를 어떻게 나눌지 모릅니다.', unlock: 'P·T 예산과 데이터 혼합', cost: '모델 크기와 처리 토큰 배분', evidence: '학습 계획과 별도 평가' },
+  'R-E04': { name: '요인 비교 실험', pre: ['R-T02', 'R-E02'], prep: 'routine', problem: '여러 설정을 한꺼번에 바꾸면 무엇 때문에 좋아졌는지 모릅니다.', unlock: '한 요인만 바꾼 비교 보드', cost: '추가 실험비와 원인 해석', evidence: '한 요인만 바꾼 후보 비교' },
+  'R-L01': { name: '지도 지시 학습', pre: ['R-T08', 'R-E04'], prep: 'advanced', problem: '기반 모델은 문장을 이어 쓰지만 고객이 원하는 형식으로 답하지 않습니다.', unlock: 'SFT 프로젝트', cost: '시연 품질과 행동 변화', evidence: '지시 과제와 기존 능력 평가' },
+  'R-O07': { name: 'LoRA 어댑터', pre: ['R-T08', 'R-E04'], prep: 'advanced', problem: '기반 모델 전체를 다시 학습하기에는 메모리와 비용이 큽니다.', unlock: '기반 모델의 전문화(어댑터)', cost: '저비용 학습과 기반 의존성', evidence: '기반·어댑터 호환 확인' },
+  'R-O02': { name: '모델 레지스트리', pre: ['R-D06', 'R-T02', 'R-O01'], prep: 'routine', problem: '어느 모델 버전이 어디에 배포됐는지 섞이기 시작합니다.', unlock: '버전·배포 별칭·다중 비교 관리', cost: '저장·관리와 롤백', evidence: '버전별 자료·설정·평가 연결' },
+  'R-O09': { name: '검색 결합 RAG', pre: ['R-A05', 'R-L01', 'R-O02'], prep: 'advanced', problem: '제품 문서가 바뀔 때마다 모델을 다시 학습할 수는 없습니다.', unlock: '색인·검색·답변 파이프라인', cost: '갱신·검색 오류·지연', evidence: '검색과 생성의 분리 평가' },
 };
 
 export const PRESET = { B: '요일·영업일 회귀', C: '최근 추세 회귀' };
@@ -321,6 +339,182 @@ export const TEMPLATES = {
       { id: 'V11', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
     ],
   },
+
+  // ── v0.4 짧은 문장 자동 완성 (CT07 계열, CH03): 작은 Transformer 사전학습, WU 학습, VRAM 사전 검사 (PF04, J-B01~10) ──
+  // pf: [V, H] = [NLL, 제한 구절 성공, 희귀 구절 성공]. 0.1B·짧은 문맥 기준, 크기·문맥 보정은 lmQ.
+  lm: {
+    kind: '문장 자동 완성', icon: 'model', base: 2000, demand: 8, price: 0.80, supr: 1, mem: 2, needsGpu: true, term: 1440, deadline: 720, reqDeadline: 30, retryFrom: 'L15', tokens: true,
+    unlock: s => done(s, 'CT07'),
+    metrics: c => [{ k: 'nll', label: '언어 손실(NLL)', low: true, limit: 2.52, d: 2, on: 'val' }, { k: 'lim', label: '제한 구절 성공', limit: 0.70, d: 3 },
+      { k: 'rare', label: '희귀 구절 성공', limit: c.v === 'rare' ? 0.60 : null, d: 3 }],
+    clients: [
+      { name: '사내 메신저 자동 완성', icon: 'phone', v: 'base', ask: '직원들이 자주 쓰는 짧은 업무 문장을 앞부분만 쳐도 이어서 제안해 주세요.' },
+      { name: '법률사무소 문서 작성', icon: 'book', v: 'rare', ask: '계약서 문구를 이어 써 주세요. 드물게 나오는 법률 용어를 틀리면 바로 티가 납니다.' },
+      { name: '고객센터 답장 초안', icon: 'phone', v: 'long', ask: '고객이 보낸 긴 문의를 읽고 답장 문장을 이어 써 주세요.' },
+      { name: '쇼핑몰 검색어 완성', icon: 'cart', v: 'base', ask: '검색창에 앞 글자만 쳐도 상품 검색어를 이어서 제안해 주세요.' },
+      { name: '병원 진료 기록 보조', icon: 'shield', v: 'rare', ask: '진료 기록 문장을 이어 써 주세요. 드문 질환 이름이 정확해야 합니다.' },
+    ],
+    variants: {
+      base: { note: '짧은 업무 문구가 대부분입니다. 앞 문맥 몇 단어면 충분합니다.', tok: ['내일', '▁오전', '▁회의', '는', '▁3', '시', '로'], next: [['▁미룹', 0.41], ['▁변경', 0.27], ['▁옮깁', 0.12]] },
+      rare: { note: '대부분은 흔한 표현이지만, 드물게 나오는 전문 용어 구절을 틀리면 고객이 바로 알아챕니다. 희귀 구절 성공 ≥ 0.60도 봅니다.', tok: ['본', '▁계약', '의', '▁해제', '▁시', '▁을', '은'], next: [['▁위약', 0.33], ['▁손해', 0.29], ['▁상대', 0.08]] },
+      long: { note: '앞 문단을 읽어야 이어 쓸 수 있는 긴 문장이 많습니다. 짧은 문맥에서는 앞부분 내용이 잘려 나갑니다.', tok: ['문의', '하신', '▁주문', '번호', '로', '▁확인', '해', '보니'], next: [['▁배송', 0.36], ['▁이미', 0.22], ['▁결제', 0.15]] },
+    },
+    quality: c => `검증 언어 손실 기준선(2.80) 대비 10% 이상 개선, 제한 구절 성공 ≥ 0.70${c.v === 'rare' ? ', 희귀 구절 성공 ≥ 0.60' : ''} (독립 시험), GPU 장비에서 서비스`,
+    steps: [
+      { id: 'L1', name: '역전파 기초 연구', prep: 'routine', area: 'model', research: 'R-T03', node: 'R-T03', icon: 'flask' },
+      { id: 'L2', name: '다층 신경망 연구', prep: 'routine', area: 'model', research: 'R-A04', node: 'R-A04', icon: 'flask' },
+      { id: 'L3', name: '학습 가속기 운용 연구', prep: 'routine', area: 'ops', research: 'R-H01', node: 'R-H01', icon: 'flask', terms: ['GPU'] },
+      { id: 'L4', name: '중복·출처 검사 연구', prep: 'routine', area: 'data', research: 'R-D05', node: 'R-D05', icon: 'flask' },
+      { id: 'L5', name: '자료 버전·계보 연구', prep: 'routine', area: 'data', research: 'R-D06', node: 'R-D06', icon: 'flask', terms: ['G27'] },
+      { id: 'L6', name: '실험 재현 기록 연구', prep: 'routine', area: 'model', research: 'R-T02', node: 'R-T02', icon: 'flask' },
+      { id: 'L7', name: '토큰화·어휘 연구', prep: 'routine', area: 'data', research: 'R-D07', node: 'R-D07', icon: 'flask', terms: ['G35', 'G36'] },
+      { id: 'L8', name: '옵티마이저 선택 연구', prep: 'routine', area: 'model', research: 'R-T04', node: 'R-T04', icon: 'flask' },
+      { id: 'L9', name: '학습률 일정 연구', prep: 'routine', area: 'model', research: 'R-T05', node: 'R-T05', icon: 'flask' },
+      { id: 'L10', name: '임베딩 표현 연구', prep: 'routine', area: 'model', research: 'R-A05', node: 'R-A05', icon: 'flask', terms: ['G38'] },
+      { id: 'L11', name: '어텐션·위치 정보 연구', prep: 'advanced', area: 'model', research: 'R-A07', node: 'R-A07', icon: 'flask', terms: ['G40'] },
+      { id: 'L12', name: 'Transformer 블록 연구', prep: 'advanced', area: 'model', research: 'R-A08', node: 'R-A08', icon: 'flask', terms: ['G41'] },
+      { id: 'L13', name: '자기지도 언어 목표 연구', prep: 'routine', area: 'model', research: 'R-T07', node: 'R-T07', icon: 'flask', terms: ['G49'] },
+      { id: 'L14', name: '언어 사전학습 계획 연구', prep: 'advanced', area: 'model', research: 'R-T08', node: 'R-T08', icon: 'flask', terms: ['G49'] },
+      { id: 'L15', name: '문장 자료 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['G35', 'G25'],
+        choice: { q: c => `${V(c).note} 학습 자료를 어떻게 꾸릴까요? 셋 다 2B 토큰을 처리합니다.`, groups: [{ key: 'corpus', options: [
+          { id: 'A', label: '받은 자료 그대로', desc: '고유 1B 토큰 · 처리 2B. 정제·토큰화 40DU.' },
+          { id: 'B', label: '분야 범위 보완', desc: '부족한 업무 분야 문장을 더 모아 고유 1.5B 토큰. +8DU.' },
+          { id: 'C', label: '좁은 자료를 더 반복', desc: '핵심 분야만 고유 0.2B 토큰을 여러 번 학습. 자료 준비는 가장 쌉니다(-8DU).' },
+        ] }], hint: '같은 양을 처리해도 무엇을 배웠는지가 다릅니다. 같은 문장을 반복해 학습하면 흔한 구절은 잘 맞히지만 드문 구절에는 약해집니다.' } },
+      { id: 'L16', name: '자료 정제·토큰화', du: c => 40 + ({ A: 0, B: 8, C: -8 })[c.ch.corpus], icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·토큰@2`, `${c.client} 문장 · ${CORPUS[c.ch.corpus]} · 토크나이저 tok-b1 고정 · 검증·시험 문서 그룹 분리`); return '같은 문서가 훈련과 시험에 섞이지 않게 문서 그룹 단위로 나눴습니다.'; } },
+      { id: 'L17', name: '모델 크기·문맥 길이', icon: 'model', terms: ['G39', 'G62'],
+        choice: { q: '모델 크기와 문맥 길이를 정하세요. 실행 전 검사가 GPU 한 장의 메모리(VRAM)에 들어가는지 먼저 확인합니다.',
+          groups: [{ key: 'size', label: '모델 크기 (처리 토큰 2B 고정)', options: (c, s) => Object.entries(SIZE).map(([id, z]) => ({ id, label: z.label,
+            desc: `학습 ${lmWU(z.P, false)}WU · 학습 피크 ${memFull(z.P, false)}GB(짧은 문맥) · ${fitText(s, memFull(z.P, false))}` })) },
+          { key: 'ctx', label: '문맥 길이', options: [
+            { id: 'short', label: '짧은 문맥(256 토큰)', desc: '빠르고 메모리가 적습니다.' },
+            { id: 'long', label: '긴 문맥(1024 토큰)', desc: '학습량 ×1.25, 활성값 메모리 ×1.6. 앞 문단까지 봅니다.' },
+          ] }],
+          check: (c, s) => memBlock(s, memFull(SIZE[c.ch.size].P, c.ch.ctx === 'long'), '이 크기·문맥의 전체 학습'),
+          hint: '큰 모델은 같은 자료에서 손실이 조금 더 내려가지만, 학습량과 메모리가 크기에 비례해 늘어납니다. 자료 문제를 크기로 메우기는 어렵습니다.' } },
+      { id: 'L18', name: '예비 실행', wu: c => lmWU(SIZE[c.ch.size].P, c.ch.ctx === 'long') * 0.01, mem: c => memFull(SIZE[c.ch.size].P, c.ch.ctx === 'long'), icon: 'gpu', terms: ['pilot', 'G62'],
+        result: c => `예비 실행 통과: 학습 피크 ${memFull(SIZE[c.ch.size].P, c.ch.ctx === 'long')}GB가 GPU 한 장에 들어가고 손실이 내려갑니다. 본학습에서 이 진행분을 이어 씁니다.` },
+      { id: 'L19', name: '본학습', wu: c => lmWU(SIZE[c.ch.size].P, c.ch.ctx === 'long') * 0.99, mem: c => memFull(SIZE[c.ch.size].P, c.ch.ctx === 'long'), icon: 'model', terms: ['WU', 'G69'],
+        result: () => '본학습을 마치고 체크포인트를 저장했습니다.' },
+      { id: 'L20', name: '검증 평가', du: 4, icon: 'eval', terms: ['NLL'],
+        result: (c, s) => { const q = lmQ(c); addModel(s, { id: `${c.id}-${c.ch.corpus}${c.ch.size}@${c.attempt}`, c: c.id, name: lmName(c), kind: 'metric', m: { val: q.val } });
+          return `검증: 언어 손실 ${q.val.nll} (기준선 2.80 대비 ${Math.round(((2.8 - q.val.nll) / 2.8) * 100)}% 개선) · 제한 구절 ${q.val.lim} · 희귀 구절 ${q.val.rare}`; } },
+      { id: 'L21', name: '독립 시험', du: 4, icon: 'eval', terms: ['G30'],
+        result: (c, s) => { model(s, `${c.id}-${c.ch.corpus}${c.ch.size}@${c.attempt}`).m.test = lmQ(c).test; },
+        gate: c => { const { val, test } = lmQ(c), miss = [val.nll > 2.52 && '손실 개선', test.lim < 0.70 && '제한 구절', c.v === 'rare' && test.rare < 0.60 && '희귀 구절'].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: 제한 구절 ${test.lim} · 희귀 구절 ${test.rare} · 시험 손실 ${test.nll}`); } },
+      { id: 'L22', name: '배포 검사', du: 4, icon: 'server',
+        result: c => { c.mem = svcMem(2, SIZE[c.ch.size].P); return `추론 서비스 승인 피크 ${c.mem}GB(동시 요청 2건), 요청당 ${c.supr}SU. 토크나이저와 함께 묶어 단독 실행을 확인했습니다.`; } },
+      { id: 'L23', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true },
+        result: (c, s) => { s.base = { cid: c.id, P: SIZE[c.ch.size].P, name: lmName(c) }; return `기반 모델 ${lmName(c)}을 다음 언어 의뢰에서 쓸 수 있습니다.`; } },
+    ],
+  },
+
+  // ── v0.4 양식 변환 (CT08 계열, CH04): SFT 전체 학습 또는 LoRA 어댑터 (PF05, J-B11~19) ──
+  // pf: A 기반 모델(조정 전) / narrow 좁은 SFT / mix 혼합 SFT, [V, H] = [형식, 의미 보존, 기존 기능]
+  sft: {
+    kind: '양식 변환', icon: 'filter', base: 2600, demand: 10, price: 1.20, supr: 1.5, mem: 4, needsGpu: true, term: 1440, deadline: 960, reqDeadline: 45, retryFrom: 'F3',
+    unlock: s => done(s, 'CT08') && !!s.base,
+    metrics: c => [{ k: 'fmt', label: '형식 정확도', limit: c.v === 'strict' ? 0.97 : 0.95, d: 2 }, { k: 'mean', label: '의미 보존', limit: 0.85, d: 2 },
+      { k: 'keep', label: '기존 기능', limit: c.v === 'keep' ? 0.81 : null, d: 2 }],
+    clients: [
+      { name: '구매팀 사내 양식', icon: 'building', v: 'keep', ask: '직원이 자유롭게 쓴 요청을 구매 요청서 양식으로 바꿔 주세요. 원래 쓰던 사내 질문 답변도 그대로 써야 합니다.' },
+      { name: '세무사무소 신고서 정리', icon: 'shield', v: 'strict', ask: '메모를 신고서 칸에 정확히 옮겨 주세요. 양식이 조금만 틀려도 반려됩니다.' },
+      { name: '배달 앱 주문 메모', icon: 'bowl', v: 'only', ask: '손님이 쓴 주문 메모를 주방용 표준 형식으로만 바꿔 주면 됩니다.' },
+      { name: '병원 접수 문진표', icon: 'shield', v: 'keep', ask: '환자가 쓴 증상 설명을 문진표 형식으로 바꿔 주세요. 기존 안내 답변 기능도 계속 씁니다.' },
+    ],
+    variants: {
+      keep: { note: '양식 변환과 함께 기존 질문 답변 기능도 계속 씁니다. 기존 기능이 조정 전보다 5%p 넘게 떨어지면 안 됩니다(시험 ≥ 0.81).' },
+      strict: { note: '양식이 조금만 틀려도 반려됩니다. 형식 정확도 ≥ 0.97이 필요하고, 기존 기능은 쓰지 않습니다.' },
+      only: { note: '양식 변환만 씁니다. 기존 질문 답변 기능은 쓰지 않습니다.' },
+    },
+    pf: { A: [[0.71, 0.92, 0.88], [0.68, 0.90, 0.86]], narrow: [[0.99, 0.90, 0.76], [0.98, 0.88, 0.73]], mix: [[0.98, 0.92, 0.85], [0.96, 0.90, 0.83]] },
+    quality: c => `형식 정확도 ≥ ${c.v === 'strict' ? '0.97' : '0.95'}, 의미 보존 ≥ 0.85${c.v === 'keep' ? ', 기존 기능 하락 ≤ 5%p' : ''} (독립 시험), GPU 장비에서 서비스`,
+    steps: [
+      { id: 'F1', name: '요인 비교 실험 연구', prep: 'routine', area: 'model', research: 'R-E04', node: 'R-E04', icon: 'flask' },
+      { id: 'F2', name: '지도 지시 학습 연구', prep: 'advanced', area: 'model', research: 'R-L01', node: 'R-L01', icon: 'flask', terms: ['G51'] },
+      { id: 'F3', name: '시연 자료 검수', prep: 'routine', area: 'data', icon: 'data', terms: ['G51', 'G54'],
+        choice: { q: (c, s) => `${V(c).note} 기반 모델은 ${s.base ? s.base.name : '없음'}입니다.`, groups: [
+          { key: 'mix', label: '학습 자료', options: [
+            { id: 'narrow', label: '양식 예제만(좁은 SFT)', desc: '고객 양식 시연만 학습합니다. 자료 처리 8DU.' },
+            { id: 'mix', label: '양식 예제 + 기존 과제 혼합', desc: '기존 질문 답변 예제를 섞어 같은 양을 학습합니다. 자료 처리 12DU.' },
+          ] },
+          { key: 'how', label: '학습 방법', options: (c, s) => { const P = s.base ? s.base.P : 0.1; return [
+            { id: 'full', label: '전체 미세조정', desc: `모든 가중치를 학습. ${sftWU(P, false)}WU · 피크 ${memFull(P, false)}GB · ${fitText(s, memFull(P, false))}` },
+            { id: 'lora', label: 'LoRA 어댑터', desc: `기반은 고정하고 작은 어댑터만 학습. ${s.nodes['R-O07'] ? '' : '연구 1개 + '}${sftWU(P, true)}WU · 피크 ${memLora(P)}GB · ${fitText(s, memLora(P))}` },
+          ]; } }],
+          check: (c, s) => { const P = s.base ? s.base.P : 0.1; return c.ch.how === 'full' ? memBlock(s, memFull(P, false), '기반 모델 전체 미세조정', 'LoRA 어댑터를 고르거나 ') : memBlock(s, memLora(P), 'LoRA 학습'); },
+          hint: '좁은 예제만 학습하면 양식은 잘 맞추지만 원래 하던 일을 잊을 수 있습니다. 전체 학습과 LoRA의 품질 차이는 이 의뢰에서 크지 않고, 메모리와 학습량이 다릅니다.' } },
+      { id: 'F4', name: 'LoRA 어댑터 연구', prep: 'advanced', area: 'model', research: 'R-O07', node: 'R-O07', icon: 'flask', when: c => c.ch.how === 'lora', terms: ['G54'] },
+      { id: 'F5', name: '자료 혼합·토큰화', du: c => (c.ch.mix === 'mix' ? 12 : 8), icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·시연@2`, `${c.client} 양식 시연${c.ch.mix === 'mix' ? ' + 기존 과제 혼합' : ''} · tok-b1 · 평가 문항과 분리`); return '시연 자료와 평가 문항의 출처를 나눠 기록했습니다.'; } },
+      { id: 'F6', name: 'SFT 학습', wu: (c, s) => sftWU(s.base.P, c.ch.how === 'lora'), mem: (c, s) => (c.ch.how === 'lora' ? memLora(s.base.P) : memFull(s.base.P, false)), icon: 'model', terms: ['WU', 'G62'],
+        result: c => (c.ch.how === 'lora' ? '어댑터를 학습했습니다. 기반 모델은 바뀌지 않았고, 실행하려면 기반이 함께 있어야 합니다.' : '기반 모델 전체를 조정한 새 체크포인트를 저장했습니다.') },
+      { id: 'F7', name: '검증 평가', du: 4, icon: 'eval',
+        result: (c, s) => { const tri = v => ({ fmt: v[0], mean: v[1], keep: v[2] });
+          addModel(s, { id: `${c.id}-A@${c.attempt}`, c: c.id, name: '기반 모델(조정 전)', base: true, kind: 'metric', m: { val: tri(TEMPLATES.sft.pf.A[0]) } });
+          addModel(s, { id: `${c.id}-${c.ch.mix}@${c.attempt}`, c: c.id, name: `${MIX[c.ch.mix]} · ${c.ch.how === 'lora' ? 'LoRA' : '전체'}`, kind: 'metric', m: { val: tri(TEMPLATES.sft.pf[c.ch.mix][0]) } });
+          return '조정 전 기반 모델과 같은 문항으로 형식·의미·기존 기능을 따로 쟀습니다.'; } },
+      { id: 'F8', name: '독립 시험', du: 4, icon: 'eval', terms: ['G30'],
+        result: (c, s) => { const tri = v => ({ fmt: v[0], mean: v[1], keep: v[2] });
+          model(s, `${c.id}-A@${c.attempt}`).m.test = tri(TEMPLATES.sft.pf.A[1]); model(s, `${c.id}-${c.ch.mix}@${c.attempt}`).m.test = tri(TEMPLATES.sft.pf[c.ch.mix][1]); },
+        gate: c => { const [f, m, k] = TEMPLATES.sft.pf[c.ch.mix][1], drop = Math.round((TEMPLATES.sft.pf.A[1][2] - k) * 100);
+          const miss = [f < (c.v === 'strict' ? 0.97 : 0.95) && '형식', m < 0.85 && '의미 보존', c.v === 'keep' && drop > 5 && `기존 기능 ${drop}%p 하락`].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: 형식 ${f} · 의미 ${m} · 기존 기능 ${k} (조정 전 대비 ${drop}%p 하락)`); } },
+      { id: 'F9', name: '배포 검사', du: 4, icon: 'server',
+        result: (c, s) => { c.mem = svcMem(4, s.base.P); return `서비스 승인 피크 ${c.mem}GB${c.ch.how === 'lora' ? ' (기반 + 어댑터, 기반 모델이 함께 있어야 실행)' : ''}.`; } },
+      { id: 'F10', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
+    ],
+  },
+
+  // ── v0.4 제품 안내 상담 (CT09 계열, CH04~05): SFT만 / 기본 RAG / 검색 개선 RAG (PF05 지원 업무, PF09) ──
+  // pf: { V, H } = { solve 해결률, ung 근거 없는 답, ret 검색 성공 }
+  rag: {
+    kind: '제품 안내 상담', icon: 'book', base: 3200, demand: 12, price: 1.50, supr: 3, mem: 8, needsGpu: true, term: 1440, deadline: 1440, reqDeadline: 60, retryFrom: 'Q2',
+    unlock: s => done(s, 'CT09') && !!s.base,
+    metrics: [{ k: 'solve', label: '해결률', limit: 0.75, d: 2 }, { k: 'ung', label: '근거 없는 답', low: true, limit: 0.10, d: 2 }, { k: 'ret', label: '검색 성공', limit: null, d: 2 }],
+    clients: [
+      { name: '전자제품 고객 상담', icon: 'phone', v: 'changing', ask: '제품 안내 질문에 정확히 답해 주세요. 신제품과 설명서가 매주 바뀝니다.' },
+      { name: '가구점 조립 안내', icon: 'building', v: 'stable', ask: '조립 설명서에 대한 고객 질문에 답해 주세요. 설명서는 거의 바뀌지 않습니다.' },
+      { name: '통신사 요금제 상담', icon: 'phone', v: 'changing', ask: '요금제가 자주 바뀝니다. 최신 요금제 기준으로 답해 주세요.' },
+      { name: '보험 약관 안내', icon: 'shield', v: 'stable', ask: '약관 내용에 대한 질문에 근거를 들어 답해 주세요.' },
+    ],
+    variants: {
+      stable: { note: '안내 문서가 거의 바뀌지 않습니다. 독립 시험도 같은 문서 범위에서 냅니다.',
+        pf: { sft: [{ solve: 0.84, ung: 0.06 }, { solve: 0.81, ung: 0.08 }], rag: [{ solve: 0.676, ung: 0.11, ret: 0.72 }, { solve: 0.66, ung: 0.12, ret: 0.70 }], ragx: [{ solve: 0.836, ung: 0.05, ret: 0.92 }, { solve: 0.82, ung: 0.06, ret: 0.90 }] } },
+      changing: { note: '안내 문서가 매주 바뀝니다. 독립 시험에는 이번 주에 새로 나온 제품 질문이 들어갑니다.',
+        pf: { sft: [{ solve: 0.84, ung: 0.06 }, { solve: 0.58, ung: 0.19 }], rag: [{ solve: 0.676, ung: 0.11, ret: 0.72 }, { solve: 0.66, ung: 0.12, ret: 0.70 }], ragx: [{ solve: 0.836, ung: 0.05, ret: 0.92 }, { solve: 0.82, ung: 0.06, ret: 0.90 }] } },
+    },
+    quality: () => '해결률 ≥ 0.75, 근거 없는 답 ≤ 0.10 (독립 시험 1,000문항), GPU 장비에서 서비스',
+    steps: [
+      { id: 'Q1', name: '모델 레지스트리 연구', prep: 'routine', area: 'ops', research: 'R-O02', node: 'R-O02', icon: 'flask', terms: ['G79'] },
+      { id: 'Q2', name: '상담 자료 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['G78', 'G26'],
+        choice: { q: c => `${V(c).note} 제품 지식을 어떻게 넣을까요?`, groups: [{ key: 'way', options: (c, s) => { const P = s.base ? s.base.P : 0.1, lora = !!s.nodes['R-O07'], m = lora ? memLora(P) : memFull(P, false); return [
+            { id: 'sft', label: '상담 자료로 추가 학습(SFT)', desc: `문서 내용을 가중치에 학습합니다. ${lora ? 'LoRA' : '전체 미세조정'} ${sftWU(P, lora)}WU · 피크 ${m}GB · ${fitText(s, m)}` },
+            { id: 'rag', label: '검색 결합(RAG) · 기본 색인', desc: '문서를 조각내 색인하고 답할 때 찾아 넣습니다. 연구 1개 + 조각·색인 28DU.' },
+            { id: 'ragx', label: '검색 결합(RAG) · 검색 개선', desc: '조각 크기·색인을 다듬어 정답 문서를 더 잘 찾게 합니다. 연구 1개 + 36DU.' },
+          ]; } }],
+          check: (c, s) => { if (c.ch.way !== 'sft') return null; const P = s.base.P, lora = !!s.nodes['R-O07']; return memBlock(s, lora ? memLora(P) : memFull(P, false), '상담 자료 추가 학습', lora ? '' : 'RAG를 고르거나 '); },
+          hint: '가중치에 학습한 지식은 문서가 바뀌면 다시 학습해야 합니다. RAG는 색인만 새로 만들면 되지만, 검색이 정답 문서를 못 찾으면 생성기가 좋아도 답을 틀립니다.' } },
+      { id: 'Q3', name: '검색 결합 RAG 연구', prep: 'advanced', area: 'model', research: 'R-O09', node: 'R-O09', icon: 'flask', when: c => c.ch.way !== 'sft', terms: ['G78'] },
+      { id: 'Q4', name: '상담 자료 추가 학습', wu: (c, s) => sftWU(s.base.P, !!s.nodes['R-O07']), mem: (c, s) => (s.nodes['R-O07'] ? memLora(s.base.P) : memFull(s.base.P, false)), icon: 'model', when: c => c.ch.way === 'sft', terms: ['G51'],
+        result: () => '이번 버전의 안내 문서를 가중치에 학습했습니다. 문서가 바뀌면 다시 학습해야 합니다.' },
+      { id: 'Q5', name: '문서 조각 나누기', du: c => (c.ch.way === 'ragx' ? 24 : 16), icon: 'wrench', when: c => c.ch.way !== 'sft',
+        result: (c, s) => { addData(s, `${c.id}·조각@2`, `${c.client} 안내 문서 조각 · 폐기 버전 제외 · 출처 위치 유지${c.ch.way === 'ragx' ? ' · 조각 크기 조정' : ''}`); return '폐기된 문서 버전은 빼고 출처 위치를 남겼습니다.'; } },
+      { id: 'Q6', name: '색인 만들기', du: 12, accel: true, icon: 'data', when: c => c.ch.way !== 'sft', result: () => '임베딩으로 색인을 만들었습니다. 문서가 바뀌면 색인만 다시 만듭니다.' },
+      { id: 'Q7', name: '검증 평가', du: 4, icon: 'eval',
+        result: (c, s) => { const p = V(c).pf[c.ch.way][0]; addModel(s, { id: `${c.id}-${c.ch.way}@${c.attempt}`, c: c.id, name: WAYQ[c.ch.way], kind: 'metric', m: { val: p } });
+          return `검증: 해결률 ${p.solve} · 근거 없는 답 ${p.ung}${p.ret != null ? ` · 검색 성공 ${p.ret}` : ''}`; } },
+      { id: 'Q8', name: '독립 시험', du: 4, icon: 'eval', terms: ['G30'],
+        result: (c, s) => { model(s, `${c.id}-${c.ch.way}@${c.attempt}`).m.test = V(c).pf[c.ch.way][1]; },
+        gate: c => { const p = V(c).pf[c.ch.way][1], miss = [p.solve < 0.75 && '해결률', p.ung > 0.10 && '근거 없는 답'].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: 해결률 ${p.solve} · 근거 없는 답 ${p.ung}${p.ret != null ? ` · 검색 성공 ${p.ret}` : ''} (기준 ≥ 0.75, ≤ 0.10)`); } },
+      { id: 'Q9', name: '배포 검사', du: 4, icon: 'server',
+        result: (c, s) => { c.mem = svcMem(8, s.base.P); return `서비스 승인 피크 ${c.mem}GB${c.ch.way === 'sft' ? '' : ', 검색 색인 6GB는 CPU 메모리에 상주'}.`; } },
+      { id: 'Q10', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
+    ],
+  },
 };
 const thresholds = c => (c.ch.data === 'sup' ? ['sup'] : ['strict', 'low']);
 const WAY = { keep: '기존 모델 그대로', common: '공통 모델 + 지역 특징', separate: '지역별 모델 따로' };
@@ -331,7 +525,33 @@ const ckOf = c => (c.ch.fam === 'mlp' ? c.ch.ck : c.ch.fam);
 const rf = ([tp, fp]) => ({ recall: tp / 100, fpr: fp / 900 });
 const descRF = r => `recall ${r.recall.toFixed(2)} · 오탐률 ${r.fpr.toFixed(3)}`;
 
-// 이야기 계약 3개: 카탈로그05의 보수·수요를 그대로 쓴다. 이후는 의뢰 게시판이 생성.
+// v0.4 언어 모델: 크기·학습량·메모리 (09 §4·§6, 카탈로그06 MEM-BT·MEM-BL 형식). 0.4B·1B 확장과 크기 보정은 mvp 가안
+export const SIZE = { s1: { P: 0.1, label: '0.1B (1억 파라미터)' }, s4: { P: 0.4, label: '0.4B (4억 파라미터)' }, s10: { P: 1, label: '1B (10억 파라미터)' } };
+const r2 = v => Math.round(v * 100) / 100;
+const lmWU = (P, long) => r2(1.2 * (P / 0.1) * (long ? 1.25 : 1));                // 6PT: 0.1B × 2B 토큰 = 1.2WU, 긴 문맥 k_context 1.25
+const sftWU = (P, lora) => +(0.03 * (P / 0.1) * (lora ? 0.7 : 1)).toFixed(3);       // J-B15: .03WU × k_method .70 (어댑터 P로 계산하지 않음)
+export const memFull = (P, long) => r2((18 * P + 12 * P * (long ? 1.6 : 1) + 0.4) * 1.1);   // 상태 18B/P + 활성값 + 작업 공간, 여유 1.1 (MEM-BT 3.74)
+export const memLora = P => r2((10 * P + 0.318) * 1.1);                              // 고정 기반 2B/P + 어댑터 상태 + 활성값 8B/P + 작업 공간 (MEM-BL 1.45)
+const svcMem = (base, P) => r2(base + 5 * (P - 0.1));                                // 서비스 승인 피크: 카탈로그05 Q07·Q08·Q09 + 크기 보정
+const vramMax = s => Math.max(0, ...s.devices.filter(d => d.ready && HW[d.type].gpu).map(d => HW[d.type].gpu.vram));
+const needHw = mem => Object.values(HW).find(hw => hw.gpu && hw.gpu.vram >= mem);
+const fitText = (s, mem) => (vramMax(s) >= mem ? '보유 GPU에 들어감' : `보유 GPU 부족(${needHw(mem)?.name ?? '더 큰 장비'} 이상)`);
+// 실행 전 메모리 검사 (09 §6.4): 피크(여유 포함)가 GPU 한 장의 VRAM을 넘으면 계획 단계에서 막는다
+const memBlock = (s, mem, what, alt = '') => { const m = vramMax(s); return m >= mem ? null
+  : `${what} 피크 ${mem}GB(여유 10% 포함)가 보유한 GPU 한 장의 메모리 ${m}GB보다 큽니다. ${alt}${needHw(mem)?.name ?? '더 큰 장비'} 이상을 갖춘 뒤 다시 고르세요. 여러 장의 메모리는 한 공간으로 합쳐지지 않습니다.`; };
+const CORPUS = { A: '받은 자료 그대로', B: '분야 범위 보완', C: '좁은 자료 반복' };
+const MIX = { narrow: '양식 예제만', mix: '양식 + 기존 과제 혼합' };
+const WAYQ = { sft: '상담 자료 SFT', rag: 'RAG · 기본 색인', ragx: 'RAG · 검색 개선' };
+const LMPF = { A: [[2.47, 0.70, 0.55], [2.55, 0.68, 0.52]], B: [[2.32, 0.78, 0.68], [2.40, 0.75, 0.65]], C: [[2.35, 0.73, 0.46], [2.43, 0.70, 0.42]] };   // PF04 [V, H]
+const SIZEQ = { s1: [0, 0, 0], s4: [-0.04, 0.01, 0.02], s10: [-0.07, 0.015, 0.04] };   // 같은 2B 토큰에서 큰 모델의 작은 개선 (가안)
+function lmQ(c) {
+  const cut = c.v === 'long' && c.ch.ctx !== 'long' ? [0.05, -0.08, -0.04] : [0, 0, 0], z = SIZEQ[c.ch.size];   // 긴 문장 고객에 짧은 문맥: 앞부분이 잘림
+  const f = ([n, l, r]) => ({ nll: r2(n + z[0] + cut[0]), lim: +(l + z[1] + cut[1]).toFixed(3), rare: +(r + z[2] + cut[2]).toFixed(3) });
+  return { val: f(LMPF[c.ch.corpus][0]), test: f(LMPF[c.ch.corpus][1]) };
+}
+const lmName = c => `${SIZE[c.ch.size].label.split(' ')[0]} · ${CORPUS[c.ch.corpus]} · ${c.ch.ctx === 'long' ? '긴 문맥' : '짧은 문맥'}`;
+
+// 이야기 계약: 카탈로그05의 보수·수요를 그대로 쓴다. 해금 조건(after)을 채우면 게시판에 오른다.
 const done = (s, id) => !!s.c[id] && s.c[id].state === 'done';
 export const STORY = {
   CT01: { tpl: 'reg', client: 0, reward: 1000, demand: 6, after: () => true },
@@ -340,6 +560,9 @@ export const STORY = {
   CT04: { tpl: 'region', client: 0, reward: 3200, demand: 10, after: s => done(s, 'CT02') && done(s, 'CT03') },
   CT05: { tpl: 'mlp', client: 0, reward: 4800, demand: 12, after: s => done(s, 'CT04') },
   CT06: { tpl: 'vision', client: 0, reward: 4800, demand: 8, after: s => done(s, 'CT05') && hasGpu(s) },
+  CT07: { tpl: 'lm', client: 0, reward: 6000, demand: 8, after: s => done(s, 'CT05') && hasGpu(s) },
+  CT08: { tpl: 'sft', client: 0, reward: 8000, demand: 10, after: s => done(s, 'CT07') },
+  CT09: { tpl: 'rag', client: 0, reward: 10000, demand: 12, after: s => done(s, 'CT08') },
 };
 
 export const GLOSSARY = [
@@ -373,4 +596,19 @@ export const GLOSSARY = [
   ['FPR', '오탐률', 'False positive rate', '실제 정상 중 이상이라고 잘못 판단한 비율.', '이상 감지 기준 ≤ 0.10.', '정밀도(precision)와 분모가 다름.'],
   ['GPU', 'GPU 가속', 'Accelerator', '행렬 계산이 많은 학습을 빠르게 하는 장치.', '연구 "학습 가속기 운용" 뒤 신경망·CNN 학습이 빨라짐. 자료 정제·평가는 CPU.', 'GPU를 사도 모든 작업이 같은 배수로 빨라지지 않음.'],
   ['early', '체크포인트 선택', 'Early stopping', '검증 결과가 가장 좋았던 학습 지점의 모델을 고르는 방법.', '신경망 경로에서 1·3·5 지점 중 선택.', '훈련 손실이 가장 낮은 지점이 가장 좋은 모델은 아님.'],
+  ['G35', '토큰', 'Token', '토크나이저가 입력을 나눈 표현 단위.', '입력 길이·학습량(처리 토큰 수) 계산.', '글자·단어와 항상 일치하지 않음.'],
+  ['G36', '토크나이저', 'Tokenizer', '입력을 토큰으로 변환하는 규칙·모델.', '언어 모델과 함께 고정해 묶음.', '기존 모델에서 바꾸면 호환되지 않을 수 있음.'],
+  ['G38', '임베딩', 'Embedding', '토큰·항목을 수치 벡터로 표현한 것.', '언어 모델 입력, RAG 색인.', '벡터에 의미가 사전처럼 완전히 저장되는 것은 아님.'],
+  ['G39', '문맥 길이', 'Context length', '한 번에 다루는 입력·출력 범위의 길이.', '긴 문장 고객, 학습량·메모리 부담.', '길이만 늘린다고 이해 능력이 보장되지 않음.'],
+  ['G40', '어텐션', 'Attention', '입력 표현 사이의 관련성을 계산해 정보를 결합하는 방법.', 'Transformer의 핵심 구성.', '사람의 집중과 같은 과정이 아니고, 그림이 모델의 생각 전체를 설명하지 않음.'],
+  ['G41', 'Transformer', 'Transformer', '어텐션을 중심으로 구성하는 신경망 구조 계열.', '문장 자동 완성의 기반 모델.', '학습 목적이나 옵티마이저 이름이 아님.'],
+  ['G49', '사전학습', 'Pretraining', '넓은 자료로 기반 표현·능력을 학습하는 과정.', '다음 토큰 맞히기로 기반 모델 학습.', '이후 제품화·평가가 자동으로 끝나지 않음.'],
+  ['G51', '지도 미세조정(SFT)', 'Supervised fine-tuning', '바람직한 입력·출력 예제로 모델을 조정.', '양식 변환·상담 의뢰.', '새 기반 모델을 처음부터 만드는 것과 다름.'],
+  ['G54', 'LoRA', 'Low-rank adaptation', '기반 가중치를 고정하고 작은 어댑터만 학습하는 방법.', '메모리가 적은 장비에서 큰 기반 모델 전문화.', '기반 모델 없이 어댑터만으로 실행되지 않음. 학습량이 어댑터 크기만큼 줄지도 않음.'],
+  ['G62', 'VRAM', 'GPU memory', '가속기(GPU)에서 쓰는 메모리.', '학습 피크가 GPU 한 장에 들어가야 실행. 실행 전 검사로 막음.', '여러 장의 용량이 자동으로 한 공간이 되지 않음.'],
+  ['G78', 'RAG', 'Retrieval-augmented generation', '검색한 자료를 생성 모델의 입력에 넣어 답하는 구성.', '문서가 자주 바뀌는 상담 의뢰.', '검색이 틀리면 답도 틀림. 검색할 때마다 가중치가 학습되는 것은 아님.'],
+  ['G79', '모델 레지스트리', 'Model registry', '모델 버전·구성·평가·배포 관계를 관리하는 기록.', '어떤 버전이 어디에 쓰이는지 추적.', '파일 이름만 저장하면 충분하지 않음.'],
+  ['WU', '학습 작업 단위', 'WU', '언어 모델 학습의 가상 작업량(6 × 파라미터 × 토큰 기준).', 'GPU PC는 1분에 0.027WU, GPU 서버는 1.836WU.', '실제 장비의 학습 시간 예측이 아님.'],
+  ['pilot', '예비 실행', 'Pilot run', '본학습 전에 같은 설정으로 짧게 돌려 메모리·진행을 확인하는 실행.', '언어 모델 학습 전 1% 실행. 진행분은 본학습에 이어 씀.', '예비 실행 통과가 최종 품질을 보장하지 않음.'],
+  ['NLL', '언어 손실(NLL)', 'Negative log-likelihood', '다음 토큰을 얼마나 잘 예측하는지 나타내는 손실. 낮을수록 좋음.', '기준선 2.80 대비 10% 이상 개선이 기준.', '손실이 낮아도 고객 업무 성공률은 따로 확인해야 함.'],
 ];

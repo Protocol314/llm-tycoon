@@ -1,5 +1,5 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.3.0';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.4.0';
 
 const EPS = 1e-9;
 const ok = { ok: true };
@@ -48,27 +48,40 @@ export const tplOf = c => TEMPLATES[c.tpl];
 export const varOf = c => TEMPLATES[c.tpl].variants[c.v];
 export const dev = (s, id) => s.devices.find(d => d.id === id);
 export const stepOf = (c, i = c.i) => TEMPLATES[c.tpl].steps[i];
-const fn = (v, c) => (typeof v === 'function' ? v(c) : v);
-export const groupsOf = (ch, c) => fn(ch.groups, c);
-export const optsOf = (g, c) => fn(g.options, c);
-export const qOf = (ch, c) => fn(ch.q, c);
-export const duOf = (st, c) => fn(st.du, c);
+const fn = (v, c, s) => (typeof v === 'function' ? v(c, s) : v);
+export const groupsOf = (ch, c, s) => fn(ch.groups, c, s);
+export const optsOf = (g, c, s) => fn(g.options, c, s);
+export const qOf = (ch, c, s) => fn(ch.q, c, s);
+export const duOf = (st, c, s) => fn(st.wu ?? st.du, c, s);          // 실행 작업량: 언어 모델 학습은 WU, 나머지는 DU
+export const memOfStep = (st, c, s) => fn(st.mem, c, s) || 0;           // 학습 피크 GB (GPU 한 장, 여유 1.1 포함)
+export const metricsOf = c => fn(TEMPLATES[c.tpl].metrics, c);
 export const skipped = (s, st) => !!(st.research && s.nodes[st.research]);
 export const svcShare = (s, id) => Object.values(s.c).reduce((a, c) => a + (c.svc && c.svc.dev === id ? c.svc.share : 0), 0);
 export const devName = (d, short = false) => `${short ? HW[d.type].short : HW[d.type].name} #${d.no}`;
 // 실행 작업의 분당 진행률: 가속 가능한 학습(accel)은 GPU 장비 + '학습 가속기 운용' 연구가 있으면 GPU 처리율, 아니면 CPU DU
 export const gpuOn = (s, d, j) => !!(j && j.accel && HW[d.type].gpu && s.nodes['R-H01']);
-export const devRate = (s, d, j) => (gpuOn(s, d, j) ? HW[d.type].gpu.train : HW[d.type].du) * Math.max(0, 1 - svcShare(s, d.id));
+export const devRate = (s, d, j) => (j && j.unit === 'wu' ? HW[d.type].wu || 0 : gpuOn(s, d, j) ? HW[d.type].gpu.train : HW[d.type].du) * Math.max(0, 1 - svcShare(s, d.id));
+// 메모리 (09 §6): GPU 서비스는 VRAM(장 수 × 장당), 나머지 서비스는 RAM. 학습 피크는 GPU 한 장에 들어가야 하고 같은 장비의 GPU 서비스 몫을 뺀 만큼만 쓸 수 있다.
+export const svcMemOn = (s, id, gpu) => Object.values(s.c).reduce((a, c) => a + (c.svc && c.svc.dev === id && !!c.needsGpu === gpu ? c.mem || 0 : 0), 0);
+export function memOk(s, c, d) {
+  const hw = HW[d.type], m = c.mem || 0;
+  if (!c.needsGpu) return svcMemOn(s, d.id, false) + m <= hw.ram + EPS;
+  return !!hw.gpu && m <= hw.gpu.vram + EPS && svcMemOn(s, d.id, true) + m <= hw.gpu.n * hw.gpu.vram + EPS;
+}
+export const fits = (s, d, j) => !j || !j.gpu || (!!HW[d.type].gpu && j.mem <= HW[d.type].gpu.vram + EPS && j.mem <= HW[d.type].gpu.n * HW[d.type].gpu.vram - svcMemOn(s, d.id, true) + EPS);
 
 // 서비스 자동 배치 (mvp): 기본 25%, 수요를 못 채우면 필요한 만큼 올림. 남은 처리 용량(명목 SU × 남은 비율)이 가장 큰 장비.
+// 메모리가 맞는 장비만 후보이고, GPU가 필요 없는 서비스는 CPU 장비를 먼저 쓴다(v0.4).
 // 예: SBC 50%·미니PC 50%가 비어 있으면 미니PC에 25%. 넣을 자리가 없으면 null.
 export function autoPlace(s, c) {
   const step = v => Math.floor(v * 20 + EPS) / 20;
-  const opts = s.devices.filter(d => d.ready && (!c.needsGpu || HW[d.type].gpu)).map(d => {
+  const opts = s.devices.filter(d => d.ready && memOk(s, c, d)).map(d => {
     const free = step(1 - svcShare(s, d.id)), need = Math.ceil(((c.demand * c.supr) / (HW[d.type].su * EFF)) * 20 - EPS) / 20, want = Math.max(0.25, need);
     return { d, free, want, fits: free >= want - EPS, room: HW[d.type].su * free };
   }).filter(o => o.free >= 0.05);
-  const pool = opts.some(o => o.fits) ? opts.filter(o => o.fits) : opts;   // 다 들어갈 곳이 없으면 남은 만큼만
+  const fit = opts.filter(o => o.fits), cpuFit = c.needsGpu ? [] : fit.filter(o => !HW[o.d.type].gpu);
+  // v0.4: GPU가 필요 없는 서비스는 자리가 맞는 CPU 장비부터 (GPU는 학습·GPU 서비스용으로 남김). 다 들어갈 곳이 없으면 남은 만큼만
+  const pool = cpuFit.length ? cpuFit : fit.length ? fit : opts;
   const best = pool.sort((a, b) => b.room - a.room || b.free - a.free)[0];   // 용량이 같으면 남은 비율이 큰 쪽
   return best ? { dev: best.d.id, share: best.fits ? best.want : best.free } : null;
 }
@@ -87,7 +100,7 @@ export const reserve = (s, extra = 0) => Math.max(300, 60 * (burn(s) + extra)); 
 
 export function rateOf(s, j) {
   if (j.kind !== 'run') return 60;
-  const ds = j.dev ? [dev(s, j.dev)] : s.devices.filter(d => d.ready);
+  const ds = j.dev ? [dev(s, j.dev)] : s.devices.filter(d => d.ready && fits(s, d, j));
   return Math.max(0, ...ds.map(d => devRate(s, d, j)));
 }
 export const etaOf = (s, j) => { const r = rateOf(s, j); return r > 0 ? Math.ceil((j.left / r) * 60 - EPS) : Infinity; };
@@ -98,9 +111,11 @@ export function estimate(s, c) {
   let sec = 0;
   for (const st of TEMPLATES[c.tpl].steps.slice(c.i)) {
     if (skipped(s, st) || (st.when && !safe(() => st.when(c, s), true))) continue;
-    const rate = Math.max(0.1, ...ready.map(d => devRate(s, d, { accel: safe(() => fn(st.accel, c), false) })));
+    // 선택 전 WU 단계는 0.1B 기준(예비 실행 + 본학습 = 1.2WU)으로 추정
+    const j = { accel: safe(() => fn(st.accel, c), false), unit: st.wu ? 'wu' : 'du', gpu: !!(st.wu || st.mem), mem: safe(() => memOfStep(st, c, s), 0) };
+    const rate = Math.max(st.wu ? 1e-4 : 0.1, ...ready.filter(d => fits(s, d, j)).map(d => devRate(s, d, j)));
     if (st.prep) sec += PREP[st.prep] * 60 * c.pace;
-    else if (st.du) { let du; try { du = duOf(st, c); } catch { du = 2; } sec += (((Number.isFinite(du) ? du : 2) * c.pace) / rate) * 60; }
+    else if (st.du || st.wu) { const w = safe(() => duOf(st, c, s), NaN), dflt = st.wu ? 0.6 : 2; sec += (((Number.isFinite(w) ? w : dflt) * c.pace) / rate) * 60; }
   }
   return Math.ceil(sec);
 }
@@ -115,7 +130,7 @@ const safe = (f, dflt) => { try { return f(); } catch { return dflt; } };
 function addJob(s, c, st) {
   const j = { id: 'j' + s.uid++, cid: c.id, sid: st.id, name: st.name, who: null, dev: null, block: null };
   if (st.prep) { const base = PREP[st.prep] * c.pace; Object.assign(j, { kind: 'prep', area: st.area, base, left: Math.ceil(base * 60), total: Math.ceil(base * 60) }); }
-  else Object.assign(j, { kind: 'run', accel: !!fn(st.accel, c), left: duOf(st, c) * c.pace, total: duOf(st, c) * c.pace });
+  else { const w = duOf(st, c, s) * c.pace; Object.assign(j, { kind: 'run', unit: st.wu ? 'wu' : 'du', gpu: !!(st.wu || st.mem), mem: memOfStep(st, c, s), accel: !!fn(st.accel, c, s), left: w, total: w }); }
   s.jobs.push(j);
 }
 
@@ -126,7 +141,7 @@ function progress(s, c) {
     if (st.when && !st.when(c, s)) { c.notes[st.id] = '이번 경로에서는 필요 없음'; c.i++; continue; }
     if (skipped(s, st)) { c.notes[st.id] = '이미 확보한 연구 · 재청구 없음'; c.i++; continue; }
     if (st.choice && !c.made[st.id]) return;          // 결정 대기
-    if (!st.prep && !st.du) { complete(s, c, st); continue; }
+    if (!st.prep && !st.du && !st.wu) { complete(s, c, st); continue; }
     if (!s.jobs.some(j => j.cid === c.id)) addJob(s, c, st);
     return;
   }
@@ -180,12 +195,13 @@ export function step(s) {
     if (low && j.kind !== 'install') j.block = 'reserve';
     else if (j.kind === 'run') {
       if (!j.dev) {
-        const free = s.devices.filter(d => d.ready && !busyD.has(d.id) && svcShare(s, d.id) < 1 - EPS);
+        const free = s.devices.filter(d => d.ready && !busyD.has(d.id) && svcShare(s, d.id) < 1 - EPS && fits(s, d, j));
         const d = free.sort((a, b) => devRate(s, b, j) - devRate(s, a, j))[0];
         if (d) { j.dev = d.id; busyD.add(d.id); bump(s); }
       }
       const share = j.dev ? 1 - svcShare(s, j.dev) : 0;
-      if (!j.dev) j.block = s.devices.some(d => d.ready && !busyD.has(d.id)) ? 'share' : 'device';
+      const okD = s.devices.filter(d => d.ready && fits(s, d, j));
+      if (!j.dev) j.block = !okD.length ? 'memory' : okD.some(d => !busyD.has(d.id)) ? 'share' : 'device';
       else if (share <= EPS) j.block = 'share';
       else { j.left -= devRate(s, dev(s, j.dev), j) / 60; use[j.dev] += share; j.block = null; }
     } else {
@@ -270,14 +286,15 @@ const CMD = {
     if (st.choice.service) {
       const d = dev(s, pick && pick.dev), share = Number(pick && pick.share);
       if (!d || !d.ready) return no('설치가 끝난 장비를 골라 주세요.');
-      if (c.needsGpu && !HW[d.type].gpu) return no('이 서비스는 GPU 메모리가 필요합니다. GPU PC나 워크스테이션을 골라 주세요.');
+      if (c.needsGpu && !HW[d.type].gpu) return no('이 서비스는 GPU 메모리가 필요합니다. GPU 장비를 골라 주세요.');
+      if (!memOk(s, c, d)) return no(`${devName(d)}의 ${c.needsGpu ? 'GPU ' : ''}메모리가 부족합니다: 이 서비스 승인 피크 ${c.mem}GB. 다른 장비를 고르거나 다른 서비스를 옮기세요.`);
       if (!(share >= 0.05 && share <= 1)) return no('예약률은 5%~100% 사이여야 합니다.');
       if (svcShare(s, d.id) + share > 1 + EPS) return no('이 장비에 이미 예약된 서비스와 합쳐 100%를 넘습니다.');
       Object.assign(c.ch, { dev: d.id, share });
     } else {
       const next = {};
-      for (const g of groupsOf(st.choice, c)) {
-        const vals = [].concat((pick && pick[g.key]) || []), opts = optsOf(g, c);
+      for (const g of groupsOf(st.choice, c, s)) {
+        const vals = [].concat((pick && pick[g.key]) || []), opts = optsOf(g, c, s);
         if (!vals.length || (!st.choice.multi && vals.length > 1)) return no('선택하지 않은 항목이 있습니다.');
         for (const id of vals) {
           const o = opts.find(o => o.id === id);
@@ -286,6 +303,8 @@ const CMD = {
         }
         next[g.key] = st.choice.multi ? vals : vals[0];
       }
+      const block = st.choice.check && st.choice.check({ ...c, ch: { ...c.ch, ...next } }, s);   // 실행 전 메모리 검사 (09 §6.4)
+      if (block) { ev(s, 'preflight_block', { cid, sid, pick }); return no(block); }
       Object.assign(c.ch, next);
     }
     c.made[sid] = true;
@@ -355,6 +374,7 @@ const CMD = {
     const v = s.c[cid] && s.c[cid].svc, d = dev(s, to);
     if (!v || !d || !d.ready) return no('옮길 수 없습니다.');
     if (s.c[cid].needsGpu && !HW[d.type].gpu) return no('이 서비스는 GPU 장비에만 옮길 수 있습니다.');
+    if (!memOk(s, s.c[cid], d)) return no(`${devName(d)}의 메모리가 부족합니다: 이 서비스 승인 피크 ${s.c[cid].mem}GB.`);
     if (svcShare(s, to) + v.share > 1 + EPS) return no('대상 장비의 예약 합이 100%를 넘습니다.');
     v.dev = to;
     log(s, `${s.c[cid].client} 서비스를 ${devName(d)}(으)로 옮겼습니다.`);
