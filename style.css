@@ -165,9 +165,9 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); margin: 4px 0 
 .hint summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; min-height: 36px; }
 .hint summary::-webkit-details-marker { display: none; }
 .field { display: grid; gap: 4px; margin: 8px 0; font-size: 13px; font-weight: 500; }
-.field.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.field.inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; white-space: nowrap; max-width: 100%; min-width: 0; }
 .field input:not([type=range]), .field select, #g-q { min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; width: 100%; }
-.field.inline select { width: auto; min-height: 32px; }
+.field.inline select { width: auto; min-height: 32px; min-width: 0; max-width: 100%; flex: 0 1 auto; text-overflow: ellipsis; }
 .field input[type=range] { width: 100%; min-height: 36px; accent-color: var(--accent); }
 .terms-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .term { min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px dashed var(--accent); background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
@@ -228,7 +228,7 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 @media (min-width: 1180px) { .app { grid-template-columns: 360px minmax(0, 1fr) 340px; } }
 .scene .lbl { font-size: 8.5px; } .scene .lbl-b { font-size: 9px; }
 .scene .tile-t { fill: var(--text); font-size: 7.5px; font-weight: 600; } .scene .tile-n { fill: var(--muted); font-size: 7.5px; }
-.dev-list { display: grid; gap: 6px; }
+.dev-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }   /* 긴 옮기기 목록이 열 폭을 늘리지 않게 */
 .dev-item, .group { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .dev-item > summary, .group > summary { list-style: none; display: flex; gap: 10px; align-items: center; padding: 8px 10px; cursor: pointer; min-height: 52px; }
 .dev-item > summary::-webkit-details-marker, .group > summary::-webkit-details-marker { display: none; }
