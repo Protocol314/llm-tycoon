@@ -1,20 +1,22 @@
 // 콘텐츠 정의 - 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
 // 실행 중에는 바꾸지 않는다. 의뢰 인스턴스는 상태에 저장하고, 단계·판정 함수는 여기 틀(TEMPLATES)에서 찾는다.
-export const CONTENT_VERSION = 'mvp-0.4';
+export const CONTENT_VERSION = 'mvp-0.4.1';
 export const EFF = 0.675;          // kernel .75 × io .90 - SU에만 적용 (09 §5, 26 §3)
 export const OFFLINE_CAP = 86400;  // 24시간 (17 §10)
 export const SELL_RATE = 0.5;      // mvp: 매각가 = 구매가 50%
 export const BOARD_SIZE = 3;       // mvp: 첫 납품 뒤 항상 유지하는 제안 수
 export const paceFor = tier => Math.min(1, 0.15 + 0.05 * tier);   // mvp: 납품 수에 따라 길어지는 속도 곡선
 
+// slot: 서비스 기본 예약률. 같은 서비스라도 성능이 높은 장비일수록 작은 몫이지만, 현실 비율(SU에 반비례)보다 완만하게 줄여
+// 큰 장비 하나에 수십 개 서비스가 몰리지 않게 한다 (mvp-0.4.1 가안, 사용자 요청)
 export const HW = {
-  H00: { name: '싱글보드 컴퓨터', short: 'SBC', tile: 'SBC', icon: 'chip', price: 800, du: 1, su: 60, ram: 8, idle: 0.146, slope: 0.092 },
-  H01: { name: '미니PC', short: '미니PC', tile: '미니PC', icon: 'box', price: 2000, du: 4, su: 240, ram: 32, idle: 0.4725, slope: 0.575 },
+  H00: { slot: 0.25, name: '싱글보드 컴퓨터', short: 'SBC', tile: 'SBC', icon: 'chip', price: 800, du: 1, su: 60, ram: 8, idle: 0.146, slope: 0.092 },
+  H01: { slot: 0.20, name: '미니PC', short: '미니PC', tile: '미니PC', icon: 'box', price: 2000, du: 4, su: 240, ram: 32, idle: 0.4725, slope: 0.575 },
   // gpu.train: '학습 가속기 운용' 연구 뒤 신경망·CNN 학습(가속 가능 작업)의 DU/분. mvp 가안: GPU 한 장의 명목 WU × 1,000, 같은 노드 여러 장은 × 0.85 (09 §3·§5)
   // wu: 언어 모델 학습 WU/분 = 명목 WU × kernel .75 × io .90 (× 여러 장 .85). 카탈로그06의 H02 .027과 같은 식. vram은 GPU 한 장 기준
-  H02: { name: 'GPU PC', short: 'GPU PC', tile: 'GPU', icon: 'gpu', price: 10000, du: 8, su: 400, ram: 64, idle: 2.15, slope: 4.025, gpu: { n: 1, vram: 24, train: 40 }, wu: 0.027 },
-  H03: { name: '워크스테이션', short: '워크스테이션', tile: 'WS', icon: 'gpu', price: 60000, du: 16, su: 1200, ram: 128, idle: 5.07, slope: 10.58, gpu: { n: 2, vram: 48, train: 136 }, wu: 0.0918 },
-  H04: { name: 'GPU 서버', short: 'GPU 서버', tile: '서버', icon: 'server', price: 360000, du: 64, su: 8000, ram: 512, idle: 21.6, slope: 57.6, gpu: { n: 8, vram: 80, train: 2720 }, wu: 1.836 },
+  H02: { slot: 0.15, name: 'GPU PC', short: 'GPU PC', tile: 'GPU', icon: 'gpu', price: 10000, du: 8, su: 400, ram: 64, idle: 2.15, slope: 4.025, gpu: { n: 1, vram: 24, train: 40 }, wu: 0.027 },
+  H03: { slot: 0.10, name: '워크스테이션', short: '워크스테이션', tile: 'WS', icon: 'gpu', price: 60000, du: 16, su: 1200, ram: 128, idle: 5.07, slope: 10.58, gpu: { n: 2, vram: 48, train: 136 }, wu: 0.0918 },
+  H04: { slot: 0.05, name: 'GPU 서버', short: 'GPU 서버', tile: '서버', icon: 'server', price: 360000, du: 64, su: 8000, ram: 512, idle: 21.6, slope: 57.6, gpu: { n: 8, vram: 80, train: 2720 }, wu: 1.836 },
 };
 export const ROLES = {
   founder: { name: '창업자', salary: 0, areas: null, factor: 1 },

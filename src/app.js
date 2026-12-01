@@ -1,6 +1,6 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.4.0';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION } from './content.js?v=0.4.0';
+import * as E from './engine.js?v=0.4.1';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION } from './content.js?v=0.4.1';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -132,7 +132,7 @@ function devItem(d) {
       <p class="small muted">CPU ${hw.du}DU/분 · 서비스 ${hw.su}SU/분(명목) · 서비스 메모리 ${E.svcMemOn(s, d.id, false).toFixed(1)} / ${hw.ram}GB${hw.gpu ? ` · GPU ${hw.gpu.n}장 × ${hw.gpu.vram}GB (GPU 서비스 ${E.svcMemOn(s, d.id, true).toFixed(1)} / ${hw.gpu.n * hw.gpu.vram}GB) · 가속 학습 ${hw.gpu.train}DU/분 · 언어 모델 학습 ${hw.wu}WU/분${s.nodes['R-H01'] ? '' : ' (연구 "학습 가속기 운용" 뒤)'}` : ''}</p>
       ${svcs.length ? h`<ul class="svc-list">${svcs.map(c => h`<li><p class="small"><b>${c.client}</b> · ${c.demand}건/분 × ${c.price}C ${c.svc.exp ? h`<span class="pill warn">만료 ${c.svc.exp}건</span>` : ''}<br><span class="muted" data-live="svc:${c.id}"></span></p>
           <div class="row"><label class="field inline small">예약 <select data-share="${c.id}" id="sh-${c.id}">${shares.map(v => h`<option value="${v}" ${Math.abs(v - c.svc.share) < 1e-9 ? raw('selected') : ''}>${pctf(v)}</option>`)}</select></label>
-          ${(fit => fit.length ? h`<label class="field inline small">옮기기 <select data-move="${c.id}" id="mv-${c.id}"><option value="">그대로</option>${fit.map(x => h`<option value="${x.id}">${E.devName(x, true)} · 남은 ${pctf(Math.max(0, 1 - E.svcShare(s, x.id)))}</option>`)}</select></label>` : h`<span class="small muted">옮길 자리가 있는 장비 없음</span>`)(others.filter(x => 1 - E.svcShare(s, x.id) >= c.svc.share - 1e-9 && E.memOk(s, c, x)))}
+          ${(fit => fit.length ? h`<label class="field inline small">옮기기 <select data-move="${c.id}" id="mv-${c.id}"><option value="">그대로</option>${fit.map(x => h`<option value="${x.id}">${E.devName(x, true)} · 남은 ${pctf(Math.max(0, 1 - E.svcShare(s, x.id)))} → 예약 ${pctf(E.moveShare(s, c, x))}</option>`)}</select></label>` : h`<span class="small muted">옮길 자리가 있는 장비 없음</span>`)(others.filter(x => 1 - E.svcShare(s, x.id) >= E.moveShare(s, c, x) - 1e-9 && E.memOk(s, c, x)))}
           <button class="btn sm" data-act="end" data-cid="${c.id}">끝내기</button></div></li>`)}</ul>`
         : h`<p class="small muted">이 장비에 올린 서비스가 없습니다.</p>`}
       <div class="danger-zone"><button class="btn sm danger" data-act="sell" data-id="${d.id}" ${busy || s.devices.length === 1 ? raw('disabled') : ''}>${E.devName(d)} 매각 (+${(hw.price / 2).toLocaleString()}C)</button>
@@ -232,9 +232,9 @@ function decide(c, st) {
 
 function serviceFields(c, dr) {
   const devs = s.devices.filter(x => x.ready && E.memOk(s, c, x)), auto = E.autoPlace(s, c);
-  const devId = dr.dev || (auto ? auto.dev : devs[0]?.id), share = Number(dr.share || (auto ? auto.share : 0.25));
+  const devId = dr.dev || (auto ? auto.dev : devs[0]?.id), share = Number(dr.share || (devId ? E.shareFor(s, c, E.dev(s, devId)) : 0.25));
   return h`<p class="small muted">${auto ? `자동 배치: ${E.devName(E.dev(s, auto.dev))}에 ${pctf(auto.share)}. ${!c.needsGpu && !HW[E.dev(s, auto.dev).type].gpu && s.devices.some(x => x.ready && HW[x.type].gpu) ? 'GPU 장비는 학습과 GPU 서비스용으로 남기고, 자리가 있는 CPU 장비 중 남은 처리 용량이 가장 큰 곳입니다.' : `남은 처리 용량이 가장 큰 ${c.needsGpu ? 'GPU ' : ''}장비입니다.`} 바꾸지 않고 승인하면 이대로 올라갑니다.` : '예약 자리와 메모리가 남은 장비가 없습니다. 서비스를 끝내거나 옮기거나 장비를 사야 합니다.'}</p>
-    <label class="field">장비 <select name="dev" id="dev-${c.id}">${devs.map(x => h`<option value="${x.id}" ${x.id === devId ? raw('selected') : ''}>${E.devName(x)} (남은 ${pctf(Math.max(0, 1 - E.svcShare(s, x.id)))})</option>`)}</select></label>
+    <label class="field">장비 <select name="dev" id="dev-${c.id}">${devs.map(x => h`<option value="${x.id}" ${x.id === devId ? raw('selected') : ''}>${E.devName(x)} (남은 ${pctf(Math.max(0, 1 - E.svcShare(s, x.id)))} · 이 서비스 기본 ${pctf(E.shareFor(s, c, x))})</option>`)}</select></label>
     <label class="field">서비스 예약 <output data-out="share">${pctf(share)}</output><input type="range" name="share" id="share-${c.id}" min="0.05" max="1" step="0.05" value="${share}"></label>
     <p class="small" data-out="calc">${devId ? svcCalc(c, devId, share) : ''}</p>`;
 }
@@ -466,18 +466,20 @@ document.addEventListener('submit', e => {
   if (!r.ok) { const n = $(`form[data-sid="${sid}"] [role=alert]`); if (n) n.scrollIntoView({ block: 'center' }); }
 });
 
-function keepDraft(f) {
-  const k = `${f.dataset.cid}:${f.dataset.sid}`, d = (ui.draft[k] = {});
+function keepDraft(f, t) {
+  const k = `${f.dataset.cid}:${f.dataset.sid}`, manual = (ui.draft[k] || {}).manual || (t && t.name === 'share'), d = (ui.draft[k] = { manual });
+  // 장비만 바꿨으면(슬라이더를 직접 움직이지 않았으면) 그 장비에서의 기본 예약으로 맞춘다
+  if (t && t.name === 'dev' && !manual && f.elements.share) f.elements.share.value = E.shareFor(s, s.c[f.dataset.cid], E.dev(s, t.value));
   for (const el of f.elements) {
     if (!el.name) continue;
     if (el.type === 'checkbox') { if (el.checked) (d[el.name] ||= []).push(el.value); } else if (el.type === 'radio') { if (el.checked) d[el.name] = el.value; } else d[el.name] = el.value;
   }
   if (f.elements.share) { $('[data-out=share]', f).textContent = pctf(Number(f.elements.share.value)); $('[data-out=calc]', f).textContent = svcCalc(s.c[f.dataset.cid], f.elements.dev.value, Number(f.elements.share.value)); }
 }
-document.addEventListener('input', e => { const f = e.target.closest('form.decide'); if (f) keepDraft(f); });
+document.addEventListener('input', e => { const f = e.target.closest('form.decide'); if (f) keepDraft(f, e.target); });
 document.addEventListener('change', e => {
   const t = e.target, f = t.closest('form.decide');
-  if (f) { keepDraft(f); ui.msg[`${f.dataset.cid}:${f.dataset.sid}`] = null; return; }
+  if (f) { keepDraft(f, t); ui.msg[`${f.dataset.cid}:${f.dataset.sid}`] = null; return; }
   if (t.dataset.share) cmd({ type: 'share', cid: t.dataset.share, share: Number(t.value) });
   else if (t.dataset.move && t.value) cmd({ type: 'move', cid: t.dataset.move, to: t.value });
   else if (t.name === 'speed') setSpeed(Number(t.value));

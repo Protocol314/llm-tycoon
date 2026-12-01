@@ -1,5 +1,5 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.4.0';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData } from './content.js?v=0.4.1';
 
 const EPS = 1e-9;
 const ok = { ok: true };
@@ -9,7 +9,7 @@ export function newGame(now = 0, seed = 1) {
   const s = {
     v: 2, content: CONTENT_VERSION, rev: 0, t: 0, wall: now, frac: 0, lab: 'ACTIVE', cash: 1000, name: '', fastSim: false, seed, gen: 0, delivered: 0,
     devices: [{ id: 'd1', type: 'H00', no: 1, ready: true }], staff: [{ id: 'p1', role: 'founder' }], uid: 1,
-    jobs: [], nodes: {}, c: {}, models: [], data: [], paid: [], log: [], logK: 0, ev: [],
+    jobs: [], nodes: {}, c: {}, models: [], data: [], paid: [], log: [], logK: 0, ev: [], slotFix: true,
     stats: { rev: 0, cost: 0, served: 0, expired: 0 },
   };
   addContract(s, 'CT01', STORY.CT01);
@@ -70,13 +70,21 @@ export function memOk(s, c, d) {
 }
 export const fits = (s, d, j) => !j || !j.gpu || (!!HW[d.type].gpu && j.mem <= HW[d.type].gpu.vram + EPS && j.mem <= HW[d.type].gpu.n * HW[d.type].gpu.vram - svcMemOn(s, d.id, true) + EPS);
 
-// 서비스 자동 배치 (mvp): 기본 25%, 수요를 못 채우면 필요한 만큼 올림. 남은 처리 용량(명목 SU × 남은 비율)이 가장 큰 장비.
+// 서비스 예약률 (v0.4.1): 장비별 기본 몫(HW.slot: SBC 25%·미니PC 20%·GPU PC 15%·워크스테이션 10%·GPU 서버 5%), 수요를 못 채우면 필요한 만큼.
+export const needOn = (c, d) => Math.ceil(((c.demand * c.supr) / (HW[d.type].su * EFF)) * 20 - EPS) / 20;
+export const shareFor = (s, c, d) => Math.min(1, Math.max(HW[d.type].slot, needOn(c, d)));
+// 옮길 때: 같은 일을 하므로 기본 몫의 비율로 환산(SBC 25% → 미니PC 20% → GPU 서버 5%), 5% 단위, 수요를 채우는 몫 이상
+export function moveShare(s, c, d) {
+  const from = dev(s, c.svc.dev), scaled = Math.round(((c.svc.share * HW[d.type].slot) / HW[from.type].slot) * 20 + EPS) / 20;
+  return Math.min(1, Math.max(0.05, scaled, needOn(c, d)));
+}
+// 서비스 자동 배치 (mvp): 장비별 기본 몫(shareFor). 남은 처리 용량(명목 SU × 남은 비율)이 가장 큰 장비.
 // 메모리가 맞는 장비만 후보이고, GPU가 필요 없는 서비스는 CPU 장비를 먼저 쓴다(v0.4).
 // 예: SBC 50%·미니PC 50%가 비어 있으면 미니PC에 25%. 넣을 자리가 없으면 null.
 export function autoPlace(s, c) {
   const step = v => Math.floor(v * 20 + EPS) / 20;
   const opts = s.devices.filter(d => d.ready && memOk(s, c, d)).map(d => {
-    const free = step(1 - svcShare(s, d.id)), need = Math.ceil(((c.demand * c.supr) / (HW[d.type].su * EFF)) * 20 - EPS) / 20, want = Math.max(0.25, need);
+    const free = step(1 - svcShare(s, d.id)), want = shareFor(s, c, d);
     return { d, free, want, fits: free >= want - EPS, room: HW[d.type].su * free };
   }).filter(o => o.free >= 0.05);
   const fit = opts.filter(o => o.fits), cpuFit = c.needsGpu ? [] : fit.filter(o => !HW[o.d.type].gpu);
@@ -375,9 +383,11 @@ const CMD = {
     if (!v || !d || !d.ready) return no('옮길 수 없습니다.');
     if (s.c[cid].needsGpu && !HW[d.type].gpu) return no('이 서비스는 GPU 장비에만 옮길 수 있습니다.');
     if (!memOk(s, s.c[cid], d)) return no(`${devName(d)}의 메모리가 부족합니다: 이 서비스 승인 피크 ${s.c[cid].mem}GB.`);
-    if (svcShare(s, to) + v.share > 1 + EPS) return no('대상 장비의 예약 합이 100%를 넘습니다.');
-    v.dev = to;
-    log(s, `${s.c[cid].client} 서비스를 ${devName(d)}(으)로 옮겼습니다.`);
+    const want = moveShare(s, s.c[cid], d), free = Math.max(0, 1 - svcShare(s, to));
+    if (want > free + EPS) return no(`${devName(d)}에서는 예약 ${Math.round(want * 100)}%가 필요한데 남은 자리가 ${Math.round(free * 100)}%입니다.`);
+    const was = v.share;
+    Object.assign(v, { dev: to, share: want });
+    log(s, `${s.c[cid].client} 서비스를 ${devName(d)}(으)로 옮겼습니다. 예약 ${Math.round(was * 100)}% → ${Math.round(want * 100)}%`);
   },
   endService(s, { cid }) {
     const c = s.c[cid];
@@ -395,7 +405,15 @@ const CMD = {
   },
   name(s, { name }) { s.name = String(name || '').trim().slice(0, 20); },
   fast(s) { s.fastSim = true; },
-  refresh(s) { refill(s); },   // 저장을 불러온 뒤 새로 해금된 이야기 의뢰를 게시판에 반영
+  // 저장을 불러온 뒤: 새로 해금된 이야기 의뢰를 게시판에 반영하고, v0.4.1 전 기본값(25%)으로 올라간 서비스를 장비별 기본 몫으로 한 번 보정
+  refresh(s) {
+    if (!s.slotFix) {
+      s.slotFix = true; let n = 0;
+      for (const c of Object.values(s.c)) { const v = c.svc, d = v && dev(s, v.dev); if (d && Math.abs(v.share - 0.25) < EPS && shareFor(s, c, d) < v.share) { v.share = shareFor(s, c, d); n++; } }
+      if (n) log(s, `장비 성능에 맞춰 기본 예약 25%였던 서비스 ${n}개의 예약을 줄였습니다. 성능이 높은 장비일수록 같은 서비스가 작은 몫을 씁니다.`);
+    }
+    refill(s);
+  },
 };
 
 export function command(s, cmd) {
