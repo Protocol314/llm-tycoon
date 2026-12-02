@@ -1,6 +1,6 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.5.1';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.5.1';
+import * as E from './engine.js?v=0.5.2';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.5.2';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];

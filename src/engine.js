@@ -1,5 +1,5 @@
 // 순수 시뮬레이션 (17 §2): 화면·실제 시계를 직접 보지 않는다. 입력은 command(), 시간은 step()/sync().
-import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData, storyDone, PKG } from './content.js?v=0.5.1';
+import { HW, ROLES, PREP, NODES, TEMPLATES, STORY, EFF, OFFLINE_CAP, SELL_RATE, BOARD_SIZE, CONTENT_VERSION, paceFor, addData, storyDone, PKG } from './content.js?v=0.5.2';
 
 const EPS = 1e-9;
 const ok = { ok: true };
@@ -276,6 +276,15 @@ export function sync(s, now, speed = 1) {
     lines: s.log.filter(l => l.k > b.k).map(l => l.text).reverse(), lab: s.lab };
 }
 
+// 장비 목록은 종류(SBC → 미니PC → GPU PC → 워크스테이션 → GPU 서버)별로 모으고, 종류 안에서는 1부터 빈틈없이 번호를 매긴다.
+// 매각하면 뒤 번호가 당겨진다(GPU PC 1~5에서 4를 팔면 5가 4). 화면의 목록·그림·선택 상자가 모두 이 순서를 따른다 (v0.5.2).
+const TYPES = Object.keys(HW);
+export function tidyDevices(s) {
+  s.devices.sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || (a.no || 0) - (b.no || 0));
+  const n = {};
+  for (const d of s.devices) d.no = n[d.type] = (n[d.type] || 0) + 1;
+}
+
 // ── 세대 계승 (14 §12~13, 17 §12): 새 세대 상태를 끝까지 만든 뒤 한 번에 바꿔 끼운다(반쪽 전환 없음) ──
 // 남는 것: 연구 지식, 이미 한 이야기 의뢰(기초를 다시 강제하지 않음), 계보, 연구소 이름, 레시피 계수. 현금·장비·직원·고객은 새로 시작.
 // 패키지 A: 학생을 SBC에서 바로 서비스, B: 준비 시간 ×0.75(한 번 얻으면 유지, 더 곱하지 않음), C: 기반 모델 보관(GPU 장비가 있으면 사용).
@@ -361,7 +370,7 @@ const CMD = {
     if (s.cash < need) return no(`구매 후 예비금을 남기려면 ${Math.ceil(need).toLocaleString()}C가 필요합니다.`);
     const id = 'd' + s.uid++, d = { id, type, no: Math.max(0, ...s.devices.filter(x => x.type === type).map(x => x.no || 0)) + 1, ready: false };
     s.cash -= hw.price;
-    s.devices.push(d);
+    s.devices.push(d); tidyDevices(s);
     s.jobs.push({ id: 'j' + s.uid++, kind: 'install', area: 'ops', name: `${devName(d)} 설치·검증`, target: id, base: 1, left: 60, total: 60, who: null, block: null });
     log(s, `${devName(d)} 구매 (${hw.price.toLocaleString()}C). 설치·검증 1분이 필요합니다.`);
     ev(s, 'buy', { type });
@@ -373,10 +382,11 @@ const CMD = {
     if (svcShare(s, id) > 0) return no('서비스가 이 장비를 쓰고 있습니다. 서비스를 옮기거나 끝낸 뒤 매각하세요.');
     if (s.jobs.some(j => j.dev === id)) return no('실행 중인 작업이 이 장비를 쓰고 있습니다.');
     s.jobs = s.jobs.filter(j => j.target !== id);
-    s.devices.splice(s.devices.indexOf(d), 1);
+    const name = devName(d), later = s.devices.some(x => x.type === d.type && x.no > d.no);
+    s.devices.splice(s.devices.indexOf(d), 1); tidyDevices(s);
     const gain = HW[d.type].price * SELL_RATE;
     s.cash += gain;
-    log(s, `${devName(d)} 매각 (+${gain.toLocaleString()}C)`);
+    log(s, `${name} 매각 (+${gain.toLocaleString()}C)${later ? ` · 뒤 번호를 하나씩 당겼습니다` : ''}`);
     ev(s, 'recovery_action', { sell: d.type });
   },
   hire(s, { role }) {
@@ -437,6 +447,7 @@ const CMD = {
     Object.assign(s, f);
   },
   refresh(s) {
+    tidyDevices(s);   // 이전 저장: 구매 순서·번호 빈틈을 종류별 순서·연속 번호로
     if (!s.slotFix) {
       s.slotFix = true; let n = 0;
       for (const c of Object.values(s.c)) { const v = c.svc, d = v && dev(s, v.dev); if (d && Math.abs(v.share - 0.25) < EPS && shareFor(s, c, d) < v.share) { v.share = shareFor(s, c, d); n++; } }
