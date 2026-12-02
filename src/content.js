@@ -1,6 +1,6 @@
 // 콘텐츠 정의 - 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
 // 실행 중에는 바꾸지 않는다. 의뢰 인스턴스는 상태에 저장하고, 단계·판정 함수는 여기 틀(TEMPLATES)에서 찾는다.
-export const CONTENT_VERSION = 'mvp-0.5';
+export const CONTENT_VERSION = 'mvp-0.5.1';
 export const EFF = 0.675;          // kernel .75 × io .90 - SU에만 적용 (09 §5, 26 §3)
 export const OFFLINE_CAP = 86400;  // 24시간 (17 §10)
 export const SELL_RATE = 0.5;      // mvp: 매각가 = 구매가 50%
@@ -668,6 +668,14 @@ function stuQ(c) {   // 검수를 생략하면 교사의 틀린 답까지 배운
 const retain = c => { const t = stuQ(c).test; return [t.t1 / TEACH[1][0], t.t2 / TEACH[1][1], t.t3 / TEACH[1][2]]; };
 const stuId = c => `${c.id}-${c.ch.size}${c.ch.cover}${c.ch.check}@${c.attempt}`;
 const teacherName = s => `${s.base ? s.base.name : '기반 모델'}${s.nodes['R-L01'] ? ' + 지시 학습' : ''}`;
+// 모델·자료 화면의 묶음: 의뢰 종류를 필요한 장비 단계로 (게시판에는 섞여 들어와도 기록은 종류별로)
+export const TIERS = [
+  { name: '입문 · SBC', tpls: ['reg'] },
+  { name: '기본 · SBC·미니PC', tpls: ['clean', 'cls', 'region'] },
+  { name: '신경망 · 미니PC·GPU PC', tpls: ['mlp', 'vision'] },
+  { name: '언어 모델 · GPU PC·워크스테이션', tpls: ['lm', 'sft', 'rag', 'distill'] },
+  { name: '연구소 내부', tpls: ['legacy', 'student'] },
+];
 export const PKG = { A: '작은 학생 중심', B: '자료·레시피 중심', C: '큰 모델 보관' };
 // 교사 출력 검수 카드 (25 §5.2 형식, 이 연구소의 언어 업무로 바꾼 창작 예시)
 export const CARDS = [['g01', '짧은 문장 완성', '회의 일정 문장을 자연스럽게 이음', true], ['g02', '양식 변환', '요청서 칸을 모두 채움', true], ['g03', '제품 안내', '설명서 근거를 인용', true],

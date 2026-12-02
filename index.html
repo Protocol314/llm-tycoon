@@ -9,8 +9,8 @@
 <title>LLM 타이쿤</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=0.5.0">
-<script type="module" src="src/app.js?v=0.5.0"></script>
+<link rel="stylesheet" href="style.css?v=0.5.1">
+<script type="module" src="src/app.js?v=0.5.1"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -115,9 +115,10 @@
   </div>
 </form></dialog>
 
-<dialog id="gloss" aria-labelledby="g-t"><div class="dlg">
+<dialog id="gloss" class="wide" aria-labelledby="g-t"><div class="dlg">
   <div class="dlg-head"><h2 id="g-t">용어집</h2><button class="icon-btn" data-act="close" aria-label="닫기"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
-  <div class="dlg-body"><input id="g-q" type="search" placeholder="한글·영문·약어로 검색" aria-label="용어 검색"><div id="g-list"></div></div>
+  <div class="dlg-body gloss"><div class="gloss-side"><input id="g-q" type="search" placeholder="한글·영문·약어로 검색" aria-label="용어 검색"><div id="g-list" class="g-grid" role="group" aria-label="용어 목록"></div></div>
+    <div id="g-detail" class="g-detail" aria-live="polite"></div></div>
 </div></dialog>
 
 <dialog id="scene-dlg" aria-labelledby="sc-t"><div class="dlg">

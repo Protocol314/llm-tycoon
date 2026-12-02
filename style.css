@@ -266,3 +266,31 @@ details[open] > summary .chev { transform: rotate(180deg); }
 /* v0.5: 유지율 표시 */
 .ret { display: inline-block; margin-right: 10px; } .ret .pass { color: var(--ok); font-weight: 600; } .ret .miss { color: var(--bad); font-weight: 600; }
 #gen-dlg .tbl td:first-child { white-space: nowrap; color: var(--muted); }
+
+/* v0.5.1: 장비 수치 꼬리표 */
+.specs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.spec { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.spec > span { color: var(--muted); font-weight: 400; }
+/* 모델·자료와 연구 노트의 묶음 */
+.tier-h { font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+.kind { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); margin-bottom: 6px; }
+.kind > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; cursor: pointer; }
+.kind > summary::-webkit-details-marker { display: none; }
+.kind > summary .small { margin-left: auto; }
+.kind-body { padding: 0 8px 8px; }
+.kind-body > .group:last-child { margin-bottom: 0; }
+/* 용어집: 넓은 화면은 16:9 가로 창, 왼쪽 용어 버튼 · 오른쪽 설명 */
+dialog.wide { width: min(1120px, calc(100vw - 24px)); }
+#gloss .dlg { height: min(calc(min(1120px, 100vw - 24px) * 9 / 16), calc(100dvh - 24px)); }
+.dlg-body.gloss { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 36%); gap: 16px; overflow: hidden; }
+.gloss-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.g-grid { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; overflow: auto; min-height: 0; padding-bottom: 4px; }
+.gterm { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.gterm[aria-pressed=true] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.g-detail { border-left: 1px solid var(--border); padding-left: 16px; overflow: auto; }
+.g-detail h3 { margin-top: 0; color: var(--text); font-size: 18px; }
+@media (max-width: 759px) {
+  #gloss .dlg { height: calc(100dvh - 24px); }
+  .dlg-body.gloss { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .g-detail { order: -1; border-left: 0; padding: 0 0 10px; border-bottom: 1px solid var(--border); max-height: 38dvh; }
+}
