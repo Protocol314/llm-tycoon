@@ -1,6 +1,6 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.5.2';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.5.2';
+import * as E from './engine.js?v=0.5.3';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS, TEMPLATES } from './content.js?v=0.5.3';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -500,6 +500,8 @@ const ACT = {
   settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; $('#settings').showModal(); },
   gen: () => { $('#gen-body').innerHTML = String(genCompare()); $('#gen-dlg').showModal(); },
   'gen-go': () => { if (cmd({ type: 'succeed' }).ok) { Object.assign(ui, { draft: {}, msg: {}, sel: {}, cid: null, pane: 'board', view: 'work' }); $('#gen-dlg').close(); render(); toast(`${s.generation}세대 연구소를 열었습니다. 의뢰 게시판에서 시작하세요.`); } },
+  // 그래픽 시안 V1 (임시): 필요할 때만 불러오는 별도 화면. 게임 상태는 읽기만 한다
+  preview: async () => { $('#settings').close(); try { (await import('./preview.js?v=0.5.3')).openPreview({ s: () => s, E, HW, TEMPLATES }); } catch { toast('시안 화면을 열지 못했습니다.'); } },
   'export-log': () => download(`llm-tycoon-beta-log-${s.t}.json`, betaLog()),
   'export-save': () => download(`llm-tycoon-save-${s.t}.json`, envelope()),
   import: () => $('#import-file').click(),
@@ -581,5 +583,6 @@ if (loaded) { if (loaded.recovered) toast('최근 저장이 손상돼 직전 정
 else if (localStorage.getItem(KEY)) toast('이전 버전 저장은 이 버전과 맞지 않아 새 게임으로 시작합니다.');
 save();
 setInterval(tick, 1000);
+if (location.hash === '#preview') ACT.preview();
 document.addEventListener('visibilitychange', () => (document.hidden ? save() : tick()));
 addEventListener('pagehide', save);
