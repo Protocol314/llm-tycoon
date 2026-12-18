@@ -41,7 +41,7 @@ section + section { margin-top: 28px; }
 /* 2. 의뢰 카드 */
 .pv-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
 .pv-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
-.pv-cardart { display: block; width: 100%; height: auto; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.pv-card > .art { background: var(--surface-2); border-bottom: 1px solid var(--border); }
 .pv-card-b { padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
 .pv-who { display: flex; align-items: center; gap: 10px; }
 .pv-who h3 { font-size: 17px; margin: 0; }
@@ -61,7 +61,7 @@ section + section { margin-top: 28px; }
 .pv-btn { border: 0; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; padding: 10px 20px; border-radius: 10px; cursor: pointer; }
 .pv-devs { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pv-dev { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
-.pv-dev .pv-iso { width: 100%; height: auto; background: var(--surface-2); border-radius: 10px; }
+.pv-dev .art { background: var(--surface-2); border-radius: 10px; }
 .pv-dev > span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pv-specs { display: flex; flex-wrap: wrap; gap: 4px; }
 .pv-specs i { font-style: normal; font-size: 11px; background: var(--surface-2); padding: 1px 6px; border-radius: 6px; color: var(--muted); }
@@ -99,7 +99,7 @@ section + section { margin-top: 28px; }
 .pv-sw i { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border); flex: none; }
 .pv-sw small { display: block; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .pv-light { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; }
-.pv-light .pv-iso { width: 120px; }
+.pv-light .art { width: 120px; }
 .pv-icons { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text); margin: 0 0 10px; }
 .pv-icons .pv-i { width: 26px; height: 26px; }
 .pv-type p { margin: 0 0 6px; }

@@ -1,6 +1,7 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.5.3';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS, TEMPLATES } from './content.js?v=0.5.3';
+import * as E from './engine.js?v=0.6.0';
+import { kindArt, deviceArt, avatar, TINT } from './art.js?v=0.6.0';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS, TEMPLATES } from './content.js?v=0.6.0';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -14,6 +15,9 @@ const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const out = v => (v instanceof Safe ? v.v : Array.isArray(v) ? v.map(out).join('') : v == null || v === false ? '' : esc(v));
 const h = (str, ...vals) => new Safe(str.reduce((a, x, i) => a + x + (i < vals.length ? out(vals[i]) : ''), ''));
 const raw = v => new Safe(v);
+// 그래픽 V2: 그림(art.js)은 내부 상수로 만든 SVG 문자열. 고객 배지는 업종마다 같은 색
+const art = svg => raw(svg);
+const cb = (icon, cls = '') => h`<span class="badge-ic cb ${cls}" style="--tint:${TINT[icon] || '#4a7fd1'}">${ic(icon)}</span>`;
 const ic = (name, cls = '') => h`<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 
 // ── 표시 형식 (판정값과 분리된 표시용 반올림, 15 §9.2) ──
@@ -131,7 +135,7 @@ function devItem(d) {
   const exp = svcs.reduce((a, c) => a + c.svc.exp, 0), shares = Array.from({ length: 20 }, (_, i) => (i + 1) / 20);
   const others = s.devices.filter(x => x.ready && x.id !== d.id);
   return h`<details class="dev-item" data-k="dev-${d.id}" ${openAttr(`dev-${d.id}`)}><summary>
-      <span class="badge-ic ${d.ready ? '' : 'muted'}">${ic(hw.icon)}</span>
+      <span class="dthumb ${d.ready ? '' : 'wait'}">${art(deviceArt(d.type, hw.name))}</span>
       <span class="grow"><span class="dev-title"><b>${E.devName(d)}</b><span class="small muted">${d.ready ? `서비스 ${svcs.length}개` : '설치 중'}</span>${exp ? h`<span class="pill warn">만료 ${exp}</span>` : ''}</span>
         <span class="alloc" aria-hidden="true"><span class="svc" style="width:${sv * 100}%"></span><span class="run" style="width:${jb * 100}%"></span></span>
         <span class="small muted">예약 ${pctf(sv)} · 실행 ${pctf(jb)}${job ? ` (${job.name})` : ''} · 남음 ${pctf(Math.max(0, 1 - sv - jb))}</span></span>
@@ -160,14 +164,14 @@ function viewLab() {
       : h`<p class="small muted">납품하면 서비스가 시작됩니다.</p>`}</div>
   <div class="sec"><div class="sec-head"><h2>${ic('person')}인력</h2><span class="small muted">한 사람이 준비 하나씩</span></div>
     <ul class="list">${s.staff.map(p => { const j = s.jobs.find(j => j.who === p.id);
-      return h`<li><span class="badge-ic">${ic('person')}</span><div class="grow"><p class="small"><b>${ROLES[p.role].name}</b> · 급여 ${ROLES[p.role].salary}C/분</p><p class="small muted">${j ? `작업 중: ${j.name}` : '대기'}</p></div>
+      return h`<li><span class="avatar">${art(avatar(p.role, ROLES[p.role].name))}</span><div class="grow"><p class="small"><b>${ROLES[p.role].name}</b> · 급여 ${ROLES[p.role].salary}C/분</p><p class="small muted">${j ? `작업 중: ${j.name}` : '대기'}</p></div>
         ${p.role === 'founder' ? '' : h`<button class="btn sm" data-act="fire" data-id="${p.id}">내보내기</button>`}</li>`; })}
     ${['data', 'ml'].map(r => { const need = E.reserve(s, ROLES[r].salary);
-      return h`<li><span class="badge-ic muted">${ic('person')}</span><div class="grow"><p class="small"><b>${ROLES[r].name}</b> · ${ROLES[r].salary}C/분</p><p class="small muted">${ROLES[r].desc}</p></div>
+      return h`<li><span class="avatar muted">${art(avatar(r, ROLES[r].name))}</span><div class="grow"><p class="small"><b>${ROLES[r].name}</b> · ${ROLES[r].salary}C/분</p><p class="small muted">${ROLES[r].desc}</p></div>
         <button class="btn sm" data-act="hire" data-role="${r}" ${s.cash < need ? raw('disabled') : ''}>고용</button></li>`; })}</ul></div>
   <div class="sec shop"><div class="sec-head"><h2>${ic('cart')}장비 구매</h2><span class="small muted">수치는 분당 처리량</span></div>
     <ul class="list">${Object.entries(HW).map(([k, hw]) => { const need = hw.price + E.reserve(s, hw.idle);
-      return h`<li><span class="badge-ic muted">${ic(hw.icon)}</span><div class="grow"><p class="small"><b>${hw.name}</b></p>${specs(hw)}
+      return h`<li><span class="dthumb">${art(deviceArt(k, hw.name))}</span><div class="grow"><p class="small"><b>${hw.name}</b></p>${specs(hw)}
         ${s.cash < need ? h`<p class="small muted">예비금 포함 ${C(need)} 필요</p>` : ''}</div>
         <button class="btn primary sm" data-act="buy" data-hw="${k}" ${s.cash < need || s.lab === 'SUSPENDED' ? raw('disabled') : ''}>${hw.price.toLocaleString()}C</button></li>`; })}</ul></div>
   <p class="small muted">예비금 ${C(E.reserve(s))} · 현금이 이보다 적으면 연구 작업이 멈춥니다.</p>`;
@@ -183,7 +187,7 @@ function viewBench() {
     <button class="btn primary mobile-only" data-act="pane" data-pane="board">${ic('board')}의뢰 게시판 보기</button></div>`;
   const dot = x => (x.fail ? 'bad' : E.needsChoice(x) ? 'warn' : s.jobs.some(j => j.cid === x.id && !j.block) ? 'run' : '');
   return h`${seg}
-  ${list.length > 1 ? h`<div class="ctabs" role="group" aria-label="진행 중 의뢰">${list.map(x => h`<button class="ctab" data-act="open" data-cid="${x.id}" aria-pressed="${x.id === c.id}"><span class="dot ${dot(x)}"></span>${ic(x.icon)}${x.client}</button>`)}</div>` : ''}
+  ${list.length > 1 ? h`<div class="ctabs" role="group" aria-label="진행 중 의뢰">${list.map(x => h`<button class="ctab" data-act="open" data-cid="${x.id}" aria-pressed="${x.id === c.id}"><span class="dot ${dot(x)}"></span>${cb(x.icon, 'xs')}${x.client}</button>`)}</div>` : ''}
   ${contract(c)}`;
 }
 
@@ -197,7 +201,7 @@ const ST = { done: ['완료', 'ok'], skip: ['건너뜀', 'muted'], fail: ['미�
 function contract(c) {
   const T = E.tplOf(c), steps = T.steps, sel = Math.min(ui.sel[c.id] ?? c.i, steps.length - 1);
   return h`<article>
-    <div class="c-head"><span class="badge-ic">${ic(c.icon, 'lg')}</span><div class="grow"><p class="small muted">${c.id} · ${T.kind} · ${ic(T.icon)}</p><h2>${c.client}</h2></div></div>
+    <div class="c-head"><span class="kthumb lg">${art(kindArt(c.tpl, T.kind))}</span><div class="grow"><p class="small muted">${c.id} · ${T.kind}</p><h2 class="who">${cb(c.icon, 'xs')}<span>${c.client}</span></h2></div></div>
     <p class="ask">${c.ask}</p>
     <div class="chips"><span class="chip">${ic('coin')}${E.tplOf(c).internal ? '보수 없음 · 선택 프로젝트' : `일회금 ${c.reward.toLocaleString()}C`}</span>${c.demand ? h`<span class="chip">${ic('server')}서비스 ${c.demand}건/분 × ${c.price}C</span>` : ''}
       <span class="chip due">${ic('clock')}<span data-live="due:${c.id}"></span></span><span class="chip">${ic('eval')}${c.quality}</span></div>
@@ -334,13 +338,13 @@ function viewModels() {
   const when = c => c.doneAt ?? c.acceptedAt ?? 0, newest = list => list.sort((a, b) => when(b) - when(a));
   const outcome = c => (c.state === 'done' ? `납품 · ${c.reward.toLocaleString()}C` : c.fail ? '미달 · 재시도 필요' : c.state === 'active' ? `${c.i + 1}/${E.tplOf(c).steps.length}단계` : '게시판으로 돌아감');
   const item = c => { const ds = s.data.filter(d => d.id.startsWith(`${c.id}·`)), ms = s.models.filter(m => m.c === c.id), k = `md-${c.id}`;
-    return h`<details class="group" data-k="${k}" ${openAttr(k, c.id === ui.cid)}><summary><span class="badge-ic ${c.state === 'done' ? 'ok' : ''}">${ic(c.icon)}</span>
+    return h`<details class="group" data-k="${k}" ${openAttr(k, c.id === ui.cid)}><summary>${cb(c.icon)}
       <span class="grow"><b>${c.client}</b> <span class="small muted">${c.id}</span><br><span class="small muted">자료 ${ds.length} · 후보 ${ms.filter(m => !m.base).length} · ${outcome(c)}</span></span>${ic('chevron', 'chev')}</summary>
       <div class="group-body"><ul class="list">${ds.map(d => h`<li><span class="badge-ic muted">${ic('data')}</span><div class="grow"><p class="small"><b>${d.id.split('·')[1]}</b></p><p class="small muted">${d.desc}</p></div></li>`)}</ul>
         ${ms.length && E.tplOf(c).teacher ? distillView(c, ms) : ''}${ms.length ? (E.tplOf(c).metrics ? metricTable(E.metricsOf(c), ms) : c.tpl === 'reg' ? compare(ms) : confTable(ms, E.varOf(c).crit)) : ''}</div></details>`; };
   const act = newest(cs.filter(c => c.state === 'active')), rest = cs.filter(c => c.state !== 'active');
   const kind = (k, list) => { const T = E.tplOf(list[0]), ok = list.filter(c => c.state === 'done').length, key = `kind-${k}`;
-    return h`<details class="kind" data-k="${key}" ${openAttr(key)}><summary><span class="badge-ic">${ic(T.icon)}</span><b>${T.kind}</b><span class="small muted">${list.length}건 · 납품 ${ok}</span>${ic('chevron', 'chev')}</summary>
+    return h`<details class="kind" data-k="${key}" ${openAttr(key)}><summary><span class="kthumb sm">${art(kindArt(k, T.kind))}</span><b>${T.kind}</b><span class="small muted">${list.length}건 · 납품 ${ok}</span>${ic('chevron', 'chev')}</summary>
       <div class="kind-body">${newest(list).map(item)}</div></details>`; };
   return h`<p class="small muted">의뢰 ${cs.length}건 · 자료 ${s.data.length} · 후보 ${s.models.filter(m => !m.base).length}</p>
   ${act.length ? h`<h3 class="tier-h">진행 중</h3><div class="acc">${act.map(item)}</div>` : ''}
@@ -392,7 +396,7 @@ function viewResearch() {
 
 function offerCard(c) {
   const T = E.tplOf(c), newRes = new Set(T.steps.filter(st => st.research && !st.when && !s.nodes[st.research]).map(st => st.research)).size;
-  return h`<article class="offer"><div class="top-row"><span class="badge-ic">${ic(c.icon)}</span><div class="grow"><h3>${c.client}</h3><p class="small muted">${ic(T.icon)} ${T.kind} · ${c.id}</p>
+  return h`<article class="offer"><div class="top-row"><span class="kthumb">${art(kindArt(c.tpl, T.kind))}</span><div class="grow"><h3 class="who">${cb(c.icon, 'xs')}<span>${c.client}</span></h3><p class="small muted">${T.kind} · ${c.id}</p>
     <div class="facts">${T.internal ? h`<span><b>보수 없음</b> · 선택 프로젝트</span>` : h`<span>일회금 <b>${c.reward.toLocaleString()}C</b></span>${c.demand ? h`<span>서비스 <b>${C(c.demand * c.price)}/분</b></span>` : h`<span>반복 서비스 없음</span>`}`}<span>예상 작업 <b>${dur(E.estimate(s, c))}</b></span><span>납기 <b>${c.deadline}분</b></span>${newRes ? h`<span>새 연구 <b>${newRes}개</b></span>` : ''}${c.needsGpu ? h`<span class="pill warn">GPU 장비 필요</span>` : ''}</div></div></div>
     <p class="small" style="margin-top:6px">${c.ask}</p>
     ${c.expired ? h`<p class="note warn small">지난 수락은 납기를 넘겼습니다. 만든 자료·모델은 남아 있어 이어서 진행합니다.</p>` : ''}
@@ -408,7 +412,7 @@ function viewBoard() {
   <div class="sec"><div class="sec-head"><h2>${ic('board')}의뢰 게시판</h2><span class="small muted">납품 ${s.delivered}건</span></div>
     ${E.offers(s).map(c => offerCard(c))}
     ${!storyDone(s, 'CT01') ? h`<p class="small muted">첫 의뢰를 납품하면 새 의뢰가 계속 들어옵니다.</p>` : ''}</div>
-  ${done.length ? h`<details class="sec" data-k="done" ${openAttr('done')}><summary class="small">완료한 의뢰 ${done.length}건</summary><ul class="list">${done.map(c => h`<li><span class="badge-ic ok">${ic(c.icon)}</span><div class="grow"><p class="small"><b>${c.client}</b> · ${E.tplOf(c).kind}</p><p class="small muted">${c.reward.toLocaleString()}C${c.svc ? ' · 서비스 운영 중' : ''}</p></div></li>`)}</ul></details>` : ''}
+  ${done.length ? h`<details class="sec" data-k="done" ${openAttr('done')}><summary class="small">완료한 의뢰 ${done.length}건</summary><ul class="list">${done.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 8).map(c => h`<li>${cb(c.icon)}<div class="grow"><p class="small"><b>${c.client}</b> · ${E.tplOf(c).kind}</p><p class="small muted">${c.reward.toLocaleString()}C${c.svc ? ' · 서비스 운영 중' : ''}</p></div></li>`)}</ul>${done.length > 8 ? h`<button class="btn sm" data-act="models">모델·자료에서 모두 보기</button>` : ''}</details>` : ''}
   <div class="sec"><div class="sec-head"><h2>${ic('clock')}최근 기록</h2></div><ol class="log">${s.log.slice(0, 6).map(l => h`<li><time>${clock(l.t)}</time><span>${l.text}</span></li>`)}</ol></div>`;
 }
 
@@ -484,6 +488,7 @@ const ACT = {
   pane: d => { if (d.pane) { ui.pane = d.pane; render(); } },
   bigscene: () => { $('#scene-big').innerHTML = String(scene()); $('#scene-dlg').showModal(); },
   view: d => { ui.view = d.view; render(); },
+  models: () => { Object.assign(ui, { view: 'models', pane: 'bench' }); render(); },
   open: d => open(d.cid),
   sel: d => { ui.sel[d.cid] = Number(d.i); render(); },
   accept: d => { if (cmd({ type: 'accept', cid: d.cid }).ok) open(d.cid); },
@@ -501,7 +506,7 @@ const ACT = {
   gen: () => { $('#gen-body').innerHTML = String(genCompare()); $('#gen-dlg').showModal(); },
   'gen-go': () => { if (cmd({ type: 'succeed' }).ok) { Object.assign(ui, { draft: {}, msg: {}, sel: {}, cid: null, pane: 'board', view: 'work' }); $('#gen-dlg').close(); render(); toast(`${s.generation}세대 연구소를 열었습니다. 의뢰 게시판에서 시작하세요.`); } },
   // 그래픽 시안 V1 (임시): 필요할 때만 불러오는 별도 화면. 게임 상태는 읽기만 한다
-  preview: async () => { $('#settings').close(); try { (await import('./preview.js?v=0.5.3')).openPreview({ s: () => s, E, HW, TEMPLATES }); } catch { toast('시안 화면을 열지 못했습니다.'); } },
+  preview: async () => { $('#settings').close(); try { (await import('./preview.js?v=0.6.0')).openPreview({ s: () => s, E, HW, TEMPLATES }); } catch { toast('시안 화면을 열지 못했습니다.'); } },
   'export-log': () => download(`llm-tycoon-beta-log-${s.t}.json`, betaLog()),
   'export-save': () => download(`llm-tycoon-save-${s.t}.json`, envelope()),
   import: () => $('#import-file').click(),

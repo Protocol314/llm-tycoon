@@ -4,6 +4,7 @@
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
 const FONT_URL = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css';
 
+import { ART, shade, isoArt, deviceArt, kindArt } from './art.js?v=0.6.0';
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888888';
 const won = n => `${Math.round(n).toLocaleString('ko-KR')}C`;
@@ -14,7 +15,7 @@ let G, dlg, cleanup = null;
 
 export function openPreview(game) {
   G = game;
-  for (const [href, k] of [['preview.css?v=0.5.3', 'css'], [FONT_URL, 'font']]) if (!document.querySelector(`link[data-pvk="${k}"]`)) {
+  for (const [href, k] of [['preview.css?v=0.6.0', 'css'], [FONT_URL, 'font']]) if (!document.querySelector(`link[data-pvk="${k}"]`)) {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.dataset.pvk = k; document.head.append(l);
   }
   dlg = document.createElement('dialog'); dlg.className = 'pv'; dlg.setAttribute('aria-label', '그래픽 시안 V1');
@@ -46,50 +47,8 @@ function show(k) {
   if (k === 'scene') mountScene(body.querySelector('#pv-stage'));
 }
 
-// ── 공통: 2D 아이소메트릭 그림 (3D 장면과 같은 각도: 등각 30°, 빛은 왼쪽 위) ──
-const hex = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); return m ? m[1] : '888888'; };
-function shade(c, k) {   // k > 0 밝게, k < 0 어둡게 (흰색·검정과 섞기)
-  const n = parseInt(hex(c), 16), to = k > 0 ? 255 : 0, a = Math.abs(k);
-  return '#' + [16, 8, 0].map(s => Math.round(((n >> s) & 255) * (1 - a) + to * a).toString(16).padStart(2, '0')).join('');
-}
-// 그림(3D 방·2D 그림) 색은 테마와 상관없이 고정: 어두운 화면 위에서도 불 켜진 미니어처처럼 보이게
-export const ART = { floor: '#d6cbb8', wall: '#ece6dc', wood: '#b98f5f', metal: '#8e939b', dark: '#30343b', screen: '#1b2534', pcb: '#2f6b4f', paper: '#f6f2ea',
-  accent: '#4a7fd1', ok: '#3f9a5c', warn: '#d29a2c', bad: '#c0473b', idle: '#8a8f98', rug: '#b9c6da' };
-const pal = () => ({ floor: cssVar('--floor'), wall: cssVar('--wall'), wood: cssVar('--wood'), metal: cssVar('--metal'), screen: cssVar('--screen'), accent: cssVar('--accent'),
-  ok: cssVar('--ok'), warn: cssVar('--warn'), bad: cssVar('--bad'), surface: cssVar('--surface'), text: cssVar('--text'), muted: cssVar('--muted'), dark: shade(cssVar('--metal'), -0.55), pcb: '#2f6b4f', paper: '#f3efe6' });
-const faces = c => [shade(c, 0.18), c, shade(c, -0.22)];   // 위·왼쪽(빛 받는 면)·오른쪽(그늘)
-function isoArt(w, h, s, ox, oy) {
-  const P = (X, Y, Z) => [ox + (X - Y) * 0.866 * s, oy + (X + Y) * 0.5 * s - Z * s];
-  const pt = (x, y, z) => P(x, y, z).map(v => v.toFixed(1)).join(',');
-  const parts = [];
-  const api = {
-    box(X, Y, Z, bw, bd, bh, color, extra = '') {
-      const [t, l, r] = faces(color);
-      parts.push({ k: X + Y + Z * 0.01, svg: `<g ${extra}><polygon points="${[pt(X, Y, Z + bh), pt(X + bw, Y, Z + bh), pt(X + bw, Y + bd, Z + bh), pt(X, Y + bd, Z + bh)].join(' ')}" fill="${t}"/>`
-        + `<polygon points="${[pt(X, Y + bd, Z), pt(X + bw, Y + bd, Z), pt(X + bw, Y + bd, Z + bh), pt(X, Y + bd, Z + bh)].join(' ')}" fill="${l}"/>`
-        + `<polygon points="${[pt(X + bw, Y, Z), pt(X + bw, Y + bd, Z), pt(X + bw, Y + bd, Z + bh), pt(X + bw, Y, Z + bh)].join(' ')}" fill="${r}"/></g>` });
-      return api;
-    },
-    // 앞 왼쪽 면(y = Y) 위의 평면 도형: u는 X 방향, v는 위쪽
-    onLeft(X, Y, Z, svg, k = 0) { const [x0, y0] = P(X, Y, Z); parts.push({ k: X + Y + Z * 0.01 + 0.001 + k, svg: `<g transform="matrix(${(0.866 * s).toFixed(2)} ${(0.5 * s).toFixed(2)} 0 ${(-s).toFixed(2)} ${x0.toFixed(1)} ${y0.toFixed(1)})">${svg}</g>` }); return api; },
-    onRight(X, Y, Z, svg, k = 0) { const [x0, y0] = P(X, Y, Z); parts.push({ k: X + Y + Z * 0.01 + 0.001 + k, svg: `<g transform="matrix(${(-0.866 * s).toFixed(2)} ${(0.5 * s).toFixed(2)} 0 ${(-s).toFixed(2)} ${x0.toFixed(1)} ${y0.toFixed(1)})">${svg}</g>` }); return api; },
-    flat(svg, k = 99) { parts.push({ k, svg }); return api; },
-    P,
-    svg: (label, cls = '') => `<svg class="pv-iso ${cls}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">${parts.sort((a, b) => a.k - b.k).map(p => p.svg).join('')}</svg>`,
-  };
-  return api;
-}
-// 장비 5종 2D 그림: 3D 장면의 모델과 같은 형태
-function deviceArt(type, c = ART) {
-  const a = isoArt(120, 100, 34, 60, 30), led = (x, y, z, col = c.ok) => a.onLeft(x, y, z, `<circle r=".045" cx="0" cy="0" fill="${col}"/>`, 0.01);
-  a.box(-0.8, -0.8, -0.05, 1.6, 1.6, 0.05, shade(c.floor, -0.04));   // 받침
-  if (type === 'H00') { a.box(-0.45, -0.3, 0, 0.9, 0.6, 0.06, c.pcb); for (const [x, y] of [[-0.3, -0.15], [0.05, -0.2], [0.15, 0.05]]) a.box(x, y, 0.06, 0.2, 0.2, 0.08, c.dark); led(-0.4, 0.3, 0.12); }
-  else if (type === 'H01') { a.box(-0.45, -0.45, 0, 0.9, 0.9, 0.32, shade(c.metal, 0.35)); a.onLeft(-0.35, 0.45, 0.12, `<rect x="0" y="0" width=".5" height=".04" fill="${c.dark}"/>`); led(0.3, 0.45, 0.16); }
-  else if (type === 'H02') { a.box(-0.3, -0.55, 0, 0.6, 1.1, 1.25, c.dark); a.onRight(0.3, -0.4, 0.25, `<rect x="0" y="0" width=".8" height=".8" fill="${shade(c.accent, -0.35)}" opacity=".85"/>`); for (const z of [0.35, 0.85]) a.onLeft(0, 0.55, z, `<circle r=".2" fill="${shade(c.metal, -0.1)}"/><circle r=".07" fill="${c.dark}"/>`); led(-0.2, 0.55, 1.12, c.accent); }
-  else if (type === 'H03') { a.box(-0.4, -0.6, 0, 0.8, 1.2, 1.4, shade(c.metal, 0.25)); for (let i = 0; i < 6; i++) a.onLeft(-0.3, 0.6, 0.2 + i * 0.15, `<rect width=".6" height=".05" fill="${c.dark}"/>`); a.box(-0.3, -0.4, 1.4, 0.1, 0.8, 0.06, c.metal); a.box(0.2, -0.4, 1.4, 0.1, 0.8, 0.06, c.metal); led(-0.3, 0.6, 1.28, c.ok); }
-  else { a.box(-0.55, -0.6, 0, 1.1, 1.2, 1.7, c.dark); for (let i = 0; i < 4; i++) { a.box(-0.48, -0.5, 0.12 + i * 0.38, 0.96, 1.08, 0.3, shade(c.dark, 0.12)); a.onLeft(-0.4, 0.58, 0.3 + i * 0.38, `<rect width=".7" height=".035" fill="${i % 2 ? c.accent : c.ok}"/>`, 0.02); } }
-  return a.svg(G.HW[type].name);
-}
+// ── 공통: 2D 그림은 art.js (게임 화면과 같은 모듈) ──
+const pal = () => ({ ...ART, surface: cssVar('--surface'), text: cssVar('--text'), muted: cssVar('--muted'), ok: cssVar('--ok'), bad: cssVar('--bad'), accent: cssVar('--accent') });
 
 // ── 시안 1: 3D 연구소 장면 ──
 const PRESET = {
@@ -289,38 +248,18 @@ async function mountScene(stage) {
 }
 
 // ── 시안 2: 의뢰 카드 + 장비 그림 ──
-function cardArt(kind) {
-  const c = { ...ART, surface: cssVar('--surface'), text: cssVar('--text') }, a = isoArt(320, 150, 26, 160, 98);
-  a.box(-1.8, -1.8, -0.08, 3.6, 3.6, 0.08, shade(c.floor, -0.03));
-  if (kind === 'reg') {
-    a.box(-1.6, 0.2, 0, 2.2, 0.8, 0.9, c.wood).box(-1.6, 0.2, 0.9, 2.2, 0.8, 0.06, shade(c.wood, 0.2));
-    for (const [i, hh] of [[0, 0.5], [1, 0.8], [2, 0.65], [3, 1.1]]) a.box(-1.2 + i * 0.45, -0.9, 0, 0.3, 0.3, hh, i === 3 ? c.accent : shade(c.accent, 0.45));
-    for (const [x, y, z] of [[0.75, -0.3, 0], [0.75, 0.4, 0], [1.25, 0.05, 0], [0.75, 0.05, 0.5]]) a.box(x, y, z, 0.5, 0.5, 0.5, shade(c.wood, 0.35));
-  } else if (kind === 'vision') {
-    a.box(-1.8, -0.6, 0, 2.6, 1.4, 0.7, c.wood);
-    for (const [i, col] of [[0, c.paper], [1, shade(c.accent, 0.6)], [2, c.paper]]) a.box(-1.5 + i * 0.25, -0.4 + i * 0.12, 0.7 + i * 0.05, 0.9, 0.7, 0.04, col);
-    a.box(0.2, -0.3, 0.7, 0.55, 0.45, 0.4, c.dark).onLeft(0.45, 0.15, 0.9, `<circle r=".14" fill="${shade(c.metal, 0.2)}"/><circle r=".07" fill="${c.dark}"/>`, 0.5);
-    for (const [i, col] of [[0, c.ok], [1, c.warn], [2, c.ok]]) a.box(1.2, -1.2 + i * 0.6, 0, 0.35, 0.35, 0.18 + i * 0.1, col);
-  } else {
-    a.box(-1.6, -0.5, 0, 2.4, 1.2, 0.7, c.wood).box(-1.0, -0.3, 0.7, 1.2, 0.12, 0.85, c.dark);
-    a.onLeft(-0.95, -0.18, 0.78, `<rect width="1.1" height=".7" fill="${c.screen}"/><rect x=".1" y=".45" width=".6" height=".08" fill="${c.accent}"/><rect x=".1" y=".3" width=".8" height=".06" fill="${shade(c.screen, 0.25)}"/>`, 0.5);
-    for (let i = 0; i < 6; i++) a.box(1.0, -1.6 + i * 0.38, 0, 0.3, 0.3, 0.3, i === 5 ? c.accent : shade(c.metal, i % 2 ? 0.2 : 0.45));
-    a.flat(`<g transform="translate(236 18)"><rect width="66" height="24" rx="12" fill="${c.surface}" stroke="${c.accent}"/><text x="33" y="16" text-anchor="middle" font-size="11" fill="${c.text}">다음 말?</text></g>`);
-  }
-  return a.svg(`${kind} 의뢰 그림`, 'pv-cardart');
-}
 function cardsHtml() {
   const s = G.s(), E = G.E, t = E.newGame(0); t.delivered = 17;
   const picks = [['reg', 1], ['vision', 0], ['lm', 0]].map(([tpl, cl], i) => { const c = E.addContract(t, `P${i + 1}`, { tpl, client: cl }); return c; });
   const card = c => {
     const T = E.tplOf(c), est = E.estimate(s, c), newRes = new Set(T.steps.filter(st => st.research && !st.when && !s.nodes[st.research]).map(st => st.research)).size;
-    return `<article class="pv-card">${cardArt(c.tpl)}
+    return `<article class="pv-card">${kindArt(c.tpl, T.kind)}
       <div class="pv-card-b"><div class="pv-who"><span class="pv-badge">${icon(c.icon)}</span><div><h3>${esc(c.client)}</h3><p>${esc(T.kind)}</p></div>${c.needsGpu ? '<span class="pv-flag">GPU 필요</span>' : ''}</div>
       <dl class="pv-facts"><div><dt>일회금</dt><dd>${won(c.reward)}</dd></div><div><dt>서비스</dt><dd>${c.demand ? `${+(c.demand * c.price).toFixed(2)}C/분` : '없음'}</dd></div><div><dt>작업</dt><dd>${mins(est)}</dd></div><div><dt>납기</dt><dd>${c.deadline}분</dd></div></dl>
       <p class="pv-ask">${esc(c.ask)}</p>
       <div class="pv-row"><details class="pv-crit"><summary>기준${newRes ? ` · 새 연구 ${newRes}` : ''}</summary><p>${esc(c.quality)}</p></details><button class="pv-btn" type="button">수락</button></div></div></article>`;
   };
-  const dev = k => { const hw = G.HW[k]; return `<li class="pv-dev">${deviceArt(k)}<b>${esc(hw.name)}</b><span>${won(hw.price)}</span>
+  const dev = k => { const hw = G.HW[k]; return `<li class="pv-dev">${deviceArt(k, hw.name)}<b>${esc(hw.name)}</b><span>${won(hw.price)}</span>
     <span class="pv-specs"><i>CPU <b>${hw.du}</b></i><i>서비스 <b>${hw.su}</b></i>${hw.gpu ? `<i>GPU <b>${hw.gpu.n}×${hw.gpu.vram}</b></i><i>학습 <b>${hw.wu}</b></i>` : ''}</span></li>`; };
   return `<section><h2 class="pv-h">의뢰 카드</h2><p class="pv-sub">맨 위 그림으로 의뢰 종류를 먼저 알아보고, 숫자 네 개로 고르게 합니다. 고객 설명과 기준은 아래로 내립니다.</p>
     <div class="pv-cards">${picks.map(card).join('')}</div></section>

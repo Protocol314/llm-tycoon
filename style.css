@@ -294,3 +294,23 @@ dialog.wide { width: min(1120px, calc(100vw - 24px)); }
   .dlg-body.gloss { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .g-detail { order: -1; border-left: 0; padding: 0 0 10px; border-bottom: 1px solid var(--border); max-height: 38dvh; }
 }
+
+/* 그래픽 V2: 두 톤 아이콘, 그림 썸네일, 고객 배지, 직원 얼굴 */
+.duo { fill: currentColor; fill-opacity: .16; }
+.art { display: block; width: 100%; height: auto; }
+.kthumb { width: 76px; flex: none; border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.kthumb.lg { width: 112px; } .kthumb.sm { width: 52px; border-radius: 8px; }
+.dthumb { width: 44px; height: 44px; flex: none; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; overflow: hidden; }
+.dthumb .art { width: 50px; }
+.dthumb.wait .art { opacity: .45; }
+.shop .dthumb { width: 52px; height: 52px; } .shop .dthumb .art { width: 58px; }
+.avatar { width: 36px; height: 36px; flex: none; display: block; }
+.avatar.muted { opacity: .55; filter: grayscale(.5); }
+.cb { background: var(--accent-bg); color: var(--accent); }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .cb { background: color-mix(in srgb, var(--tint) 22%, var(--surface)); color: color-mix(in srgb, var(--tint) 78%, var(--text)); }
+}
+.badge-ic.xs { width: 22px; height: 22px; border-radius: 6px; } .badge-ic.xs .i { width: 14px; height: 14px; margin: 0; }
+.who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctab .badge-ic.xs { margin-right: 2px; }
