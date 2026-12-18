@@ -1,7 +1,7 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.9.0';
-import { kindArt, deviceArt, avatar, TINT, ART } from './art.js?v=0.9.0';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.9.0';
+import * as E from './engine.js?v=0.10.0';
+import { kindArt, deviceArt, avatar, TINT, ART } from './art.js?v=0.10.0';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.10.0';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -142,7 +142,7 @@ function drawStage() {
 async function start3d() {
   if (lab3d || mode3d() === 'off') return;
   try {
-    const { mountLab } = await import('./lab3d.js?v=0.9.0');
+    const { mountLab } = await import('./lab3d.js?v=0.10.0');
     if (lab3d || mode3d() === 'off') return;
     const st = $('#lab-stage');
     st.innerHTML = String(h`<div class="stage-tip" hidden></div><button class="icon-btn stage-big" data-act="bigscene" aria-label="연구소 크게 보기">${ic('expand')}</button>

@@ -1,6 +1,6 @@
 // 콘텐츠 정의 - 기본값은 기획 패키지 v1.1(09·10·26, 카탈로그 01·05·06·07). 새로 정한 값은 'mvp' 주석.
 // 실행 중에는 바꾸지 않는다. 의뢰 인스턴스는 상태에 저장하고, 단계·판정 함수는 여기 틀(TEMPLATES)에서 찾는다.
-export const CONTENT_VERSION = 'mvp-0.9.0';
+export const CONTENT_VERSION = 'mvp-0.10.0';
 export const EFF = 0.675;          // kernel .75 × io .90 - SU에만 적용 (09 §5, 26 §3)
 export const OFFLINE_CAP = 86400;  // 24시간 (17 §10)
 export const SELL_RATE = 0.5;      // mvp: 매각가 = 구매가 50%
@@ -69,6 +69,12 @@ export const NODES = {
   'R-X02': { name: '증류 자료 설계', pre: ['R-X01', 'R-D05'], prep: 'advanced', problem: '교사가 만든 답에도 틀린 것이 섞여 있습니다.', unlock: '교사 출력·검증·출처 관리', cost: '생성 비용·다양성·오류', evidence: '이전 데이터셋 버전' },
   'R-X03': { name: '학생 학습', pre: ['R-X02', 'R-T04', 'R-E08'], prep: 'major', problem: '큰 모델은 현장 기기에 들어가지 않습니다.', unlock: '별도 학생 모델 생성', cost: '크기·학습 비용·능력 보존', evidence: '학생 독립 평가' },
   'R-X04': { name: '세대 계승', pre: ['R-X03', 'R-O11'], prep: 'major', problem: '다음 세대에 무엇을 넘길지 정할 기준이 없습니다.', unlock: '이전 패키지·새 연구소', cost: '초기 활용성과 성장 여지', evidence: '이전 범위·새 장비 적합성' },
+  'R-C01': { name: '코드 전문 자료', pre: ['R-T08', 'R-D06'], prep: 'advanced', problem: '일반 문장 자료만으로는 코드 문법과 저장소 구조를 잘 다루지 못합니다.', unlock: '코드 특화 프로젝트', cost: '언어별 범위와 검증 자료', evidence: '저장소 단위 분할 기록' },
+  'R-C02': { name: '실행 기반 코드 평가', pre: ['R-C01', 'R-E03'], prep: 'routine', problem: '그럴듯해 보이는 코드가 실제로 돌아가는지 모릅니다.', unlock: '격리된 테스트 평가', cost: '검증 비용·정답 누출', evidence: '독립 테스트 결과' },
+  'R-C04': { name: '수정·디버깅 모델', pre: ['R-C02'], prep: 'advanced', problem: '오류를 고치다가 원래 되던 기능을 깨뜨립니다.', unlock: '패치·테스트 과제', cost: '수정 성공과 회귀 위험', evidence: '변경 전후 테스트·회귀 결과' },
+  'R-E06': { name: '시각 평가', pre: ['R-V01', 'R-E03'], prep: 'routine', problem: '평균 정확도가 높아도 드문 흠집과 새 조명에서 놓칩니다.', unlock: '클래스·환경별 시각 평가', cost: '평균 점수와 놓침·오탐', evidence: '환경별 지표 보고서' },
+  'R-V04': { name: '확산 생성', pre: ['R-V01', 'R-T04'], prep: 'advanced', problem: '분류 모델로는 새 이미지를 만들 수 없습니다.', unlock: '잡음 제거 생성 목표', cost: '생성 단계·품질·비용', evidence: '품질·다양성·조건별 평가' },
+  'R-L05': { name: '긴 문맥 개발', pre: ['R-A08', 'R-E04'], prep: 'advanced', problem: '긴 문서가 입력 한도 안에 들어가도 중간 내용을 놓칩니다.', unlock: '문맥 확장 프로젝트', cost: '긴 입력·메모리·지연', evidence: '거리별 정보 이용 평가' },
 };
 
 export const PRESET = { B: '요일·영업일 회귀', C: '최근 추세 회귀' };
@@ -620,6 +626,231 @@ export const TEMPLATES = {
     quality: () => '이전 세대의 봉인 시험 통과',
     steps: [],
   },
+
+  // ── v0.10 짧은 코드 완성 (CT10 계열, CH04 코드 경로): 기반 언어 모델의 코드 적응, 격리된 실행 평가 (PF06, J-C01~13) ──
+  code: {
+    kind: '코드 완성', icon: 'code', base: 2800, demand: 10, price: 1.60, supr: 3, mem: 8, needsGpu: true, term: 1440, deadline: 1440, reqDeadline: 60, retryFrom: 'K3',
+    unlock: s => done(s, 'CT10') && !!s.base && hasGpu(s),
+    metrics: [{ k: 'new', label: '새 저장소 테스트', limit: 0.70, d: 2 }, { k: 'to', label: '시간 초과', low: true, limit: 0.05, d: 2 }, { k: 'old', label: '기존 기능 테스트', limit: null, d: 2 }],
+    clients: [
+      { name: '사내 개발팀 코드 제안', icon: 'building', v: 'repo', ask: '저장소 문맥을 보고 다음 코드를 제안해 주세요. 그럴듯한 코드 말고 돌아가는 코드가 필요합니다.' },
+      { name: '코딩 학원 과제 도우미', icon: 'book', v: 'small', ask: '학생들이 쓰다 만 짧은 함수의 나머지를 채워 주세요. 과제마다 저장소가 다릅니다.' },
+      { name: '쇼핑몰 개발 외주사', icon: 'cart', v: 'repo', ask: '프로젝트마다 구조가 다릅니다. 처음 보는 저장소에서도 테스트를 통과하는 제안이 필요합니다.' },
+      { name: '설비 제어 스크립트팀', icon: 'factory', v: 'small', ask: '제어 스크립트의 빈 부분을 채워 주세요. 시간 안에 끝나지 않는 코드는 쓸 수 없습니다.' },
+    ],
+    variants: {
+      repo: { note: '여러 저장소의 코드가 섞여 있습니다. 납품 시험은 훈련에 없던 저장소에서 냅니다.' },
+      small: { note: '짧은 함수가 대부분이고 저장소마다 규칙이 다릅니다. 납품 시험은 처음 보는 저장소의 과제입니다.' },
+    },
+    quality: () => '새 저장소 테스트 통과 ≥ 0.70, 시간 초과 ≤ 0.05 (격리된 독립 시험, 후보 1개), GPU 장비에서 서비스',
+    steps: [
+      { id: 'K1', name: '코드 전문 자료 연구', prep: 'advanced', area: 'data', research: 'R-C01', node: 'R-C01', icon: 'flask', terms: ['G27'] },
+      { id: 'K2', name: '실행 기반 코드 평가 연구', prep: 'routine', area: 'model', research: 'R-C02', node: 'R-C02', icon: 'flask', terms: ['exec'] },
+      { id: 'K3', name: '코드 자료 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['exec', 'G31'],
+        choice: { q: (c, s) => `${V(c).note} 기반 모델 ${s.base ? s.base.name : '없음'}에 어떤 코드를 더 배우게 할까요?`, groups: [
+          { key: 'code', label: '학습 자료', options: (c, s) => [
+            { id: 'A', label: CODE.A, desc: `받은 저장소 묶음 그대로. 정리 16DU + 학습 ${adaptWU(s, 0.24)}WU.` },
+            { id: 'B', label: CODE.B, desc: `공개 검사를 통과한 좁은 저장소의 코드를 반복합니다. 정리 12DU + 학습 ${adaptWU(s, 0.24)}WU. 검증 점수가 높게 나옵니다.` },
+            { id: 'C', label: CODE.C, desc: `여러 저장소와 더 강한 기능 테스트를 모읍니다. 정리 24DU + 학습 ${adaptWU(s, 0.24)}WU.` },
+          ] },
+          { key: 'split', label: '분할', options: [
+            { id: 'repo', label: '저장소 그룹 분할', desc: '같은 저장소와 복제된 코드는 훈련과 시험 중 한쪽에만 둡니다.' },
+            { id: 'file', label: '파일 단위 무작위', desc: '구간 크기가 고르게 나옵니다.',
+              blocked: '같은 저장소의 복제된 코드가 훈련과 시험에 함께 들어갑니다. 시험이 처음 보는 저장소를 대표하지 못합니다(복제 누출).' },
+          ] }],
+          check: (c, s) => adaptBlock(s, '코드 적응 학습'),
+          hint: '공개 검사만 반복해 맞춘 코드는 검증에서 높게 나와도 처음 보는 저장소에서 떨어집니다. 실행 테스트가 그럴듯한 코드와 동작하는 코드를 가릅니다.' } },
+      { id: 'K4', name: '저장소 정리·토큰화', du: c => ({ A: 16, B: 12, C: 24 })[c.ch.code], icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·코드@2`, `${c.client} 코드 · ${CODE[c.ch.code]} · 저장소 그룹 분할 · tok-b1`); return '복제 코드와 시험 저장소를 훈련 자료에서 뺐습니다.'; } },
+      { id: 'K5', name: '코드 적응 학습', wu: (c, s) => adaptWU(s, 0.24), mem: (c, s) => adaptMem(s), icon: 'model', terms: ['WU', 'G62'],
+        result: (c, s) => (s.nodes['R-O07'] ? '코드 어댑터를 학습했습니다. 기반 모델이 함께 있어야 실행됩니다.' : '기반 모델 전체를 코드 자료로 조정한 체크포인트를 저장했습니다.') },
+      { id: 'K6', name: '실행 검증', du: 24, icon: 'eval', terms: ['exec'],
+        result: (c, s) => { const p = CODEPF[c.ch.code][0]; addModel(s, { id: `${c.id}-${c.ch.code}@${c.attempt}`, c: c.id, name: `코드 · ${CODE[c.ch.code]}`, kind: 'metric', m: { val: p } });
+          return `검증 테스트 실행: 새 과제 ${p.new} · 기존 기능 ${p.old} · 시간 초과 ${p.to}. 과제당 후보 1개로 셌습니다.`; } },
+      { id: 'K7', name: '독립 시험', du: 32, icon: 'eval', terms: ['G30', 'exec'],
+        result: (c, s) => { model(s, `${c.id}-${c.ch.code}@${c.attempt}`).m.test = CODEPF[c.ch.code][1]; },
+        gate: c => codeGate(CODEPF[c.ch.code][1], false) },
+      { id: 'K8', name: '배포 검사', du: 8, icon: 'server', result: (c, s) => { c.mem = svcMem(8, baseP(s)); return `서비스 승인 피크 ${c.mem}GB(동시 요청 4건), 요청당 ${c.supr}SU.`; } },
+      { id: 'K9', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
+    ],
+  },
+
+  // ── v0.10 오류 수정 패치 (CT11 계열, CH04 코드 경로, 일회 납품): 새 테스트와 기존 회귀 테스트를 함께 (PF06, J-C06·C11~17) ──
+  patch: {
+    kind: '오류 수정 패치', icon: 'wrench', base: 3600, demand: 0, term: 0, deadline: 1440, retryFrom: 'P2',
+    unlock: s => done(s, 'CT11') && !!s.base && hasGpu(s),
+    metrics: [{ k: 'new', label: '새 테스트', limit: 0.70, d: 2 }, { k: 'old', label: '기존 회귀 테스트', limit: 0.95, d: 2 }, { k: 'to', label: '시간 초과', low: true, limit: 0.05, d: 2 }],
+    clients: [
+      { name: '결제 모듈 유지보수', icon: 'shield', v: 'legacy', ask: '결제 모듈의 오류 묶음을 고쳐 주세요. 고치다가 원래 되던 결제가 깨지면 안 됩니다.' },
+      { name: '사내 도구 관리팀', icon: 'building', v: 'many', ask: '쌓인 오류 보고에 맞는 수정안을 만들어 주세요. 기존 테스트를 모두 지켜야 합니다.' },
+      { name: '배송 일정 프로그램', icon: 'truck', v: 'legacy', ask: '배송 일정 계산 오류를 고쳐 주세요. 다른 계산이 바뀌면 현장이 멈춥니다.' },
+    ],
+    variants: {
+      legacy: { note: '오래된 코드라 한 곳을 고치면 다른 기능이 깨지기 쉽습니다.' },
+      many: { note: '저장소마다 오류 유형이 다릅니다. 납품 검사는 처음 보는 저장소의 오류 묶음입니다.' },
+    },
+    quality: () => '새 테스트 통과 ≥ 0.70, 기존 회귀 테스트 ≥ 0.95, 시간 초과 ≤ 0.05 (독립 검증기) · 일회 납품',
+    steps: [
+      { id: 'P1', name: '수정·디버깅 모델 연구', prep: 'advanced', area: 'model', research: 'R-C04', node: 'R-C04', icon: 'flask', terms: ['regtest'] },
+      { id: 'P2', name: '패치 자료 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['regtest', 'exec'],
+        choice: { q: c => `${V(c).note} 어떤 자료로 수정 모델을 만들까요?`, groups: [{ key: 'code', options: (c, s) => [
+          { id: 'A', label: PATCH.A, desc: '추가 학습 없이 지금 코드 모델로 수정안을 만듭니다. 가장 빠릅니다.' },
+          { id: 'B', label: PATCH.B, desc: `보고된 실패 테스트만 통과하도록 같은 유형의 패치를 반복 학습. 정리 12DU + 학습 ${adaptWU(s, 0.06)}WU.` },
+          { id: 'C', label: PATCH.C, desc: `여러 저장소의 패치와 기존 기능 테스트를 함께 학습·검사. 정리 24DU + 학습 ${adaptWU(s, 0.06)}WU.` },
+        ] }],
+          check: (c, s) => (c.ch.code === 'A' ? null : adaptBlock(s, '수정 모델 학습')),
+          hint: '고친 오류의 테스트만 보면 다른 기능이 깨진 것을 놓칩니다. 기존 테스트까지 돌리는 검증은 시간이 들지만, 그 비용이 회귀를 잡습니다.' } },
+      { id: 'P3', name: '패치 자료 정리', du: c => (c.ch.code === 'C' ? 24 : 12), icon: 'wrench', when: c => c.ch.code !== 'A',
+        result: (c, s) => { addData(s, `${c.id}·패치@2`, `${c.client} 패치 · ${PATCH[c.ch.code]} · 기존·신규 테스트 분리 · 저장소 그룹 분할`); return '기존 테스트와 새 테스트를 나눠 기록했습니다.'; } },
+      { id: 'P4', name: '수정 모델 학습', wu: (c, s) => adaptWU(s, 0.06), mem: (c, s) => adaptMem(s), icon: 'model', when: c => c.ch.code !== 'A', terms: ['WU'],
+        result: () => '코드와 실패 테스트를 받아 수정안을 내는 체크포인트를 저장했습니다.' },
+      { id: 'P5', name: '검증 실행', du: 24, icon: 'eval', terms: ['exec', 'regtest'],
+        result: (c, s) => { const p = CODEPF[c.ch.code][0]; addModel(s, { id: `${c.id}-${c.ch.code}@${c.attempt}`, c: c.id, name: `수정 · ${PATCH[c.ch.code]}`, kind: 'metric', m: { val: p } });
+          return `검증: 새 테스트 ${p.new} · 기존 회귀 ${p.old} · 시간 초과 ${p.to}`; } },
+      { id: 'P6', name: '독립 검증기 시험', du: 32, icon: 'eval', terms: ['G30', 'regtest'],
+        result: (c, s) => { model(s, `${c.id}-${c.ch.code}@${c.attempt}`).m.test = CODEPF[c.ch.code][1]; },
+        gate: c => codeGate(CODEPF[c.ch.code][1], true) },
+      { id: 'P7', name: '패키지 검사', du: 8, icon: 'server', result: () => '모델·토크나이저·실행 환경·보고서를 묶고 호환성을 확인했습니다.' },
+      { id: 'P8', name: '납품 승인', deliver: true, icon: 'check', choice: { q: '수정 패키지를 납품합니다. 이 의뢰는 반복 서비스가 없습니다.', groups: [{ key: 'ok', options: [{ id: 'yes', label: '납품', desc: '일회금을 받고 의뢰를 마칩니다.' }] }] } },
+    ],
+  },
+
+  // ── v0.10 제품 흠집 검사 (CT12 계열, CH04 이미지 경로): 드문 결함 recall과 정상 오탐 (PF07) ──
+  defect: {
+    kind: '흠집 검사', icon: 'camera', base: 3400, demand: 18, price: 1.00, supr: 2, mem: 6, needsGpu: true, term: 1440, deadline: 1440, reqDeadline: 30, retryFrom: 'E2',
+    unlock: s => done(s, 'CT12') && hasGpu(s),
+    metrics: [{ k: 'recall', label: '흠집 찾음(recall)', limit: 0.90, d: 2 }, { k: 'fpr', label: '정상 오탐률', low: true, limit: 0.08, d: 3 }],
+    clients: [
+      { name: '가전 부품 공장', icon: 'factory', v: 'rare', ask: '부품 사진에서 흠집을 찾아 주세요. 드문 흠집 하나를 놓치면 반품이 쏟아집니다.' },
+      { name: '유리병 생산 라인', icon: 'factory', v: 'light', ask: '병의 금과 기포를 잡아 주세요. 라인마다 조명이 다릅니다.' },
+      { name: '휴대폰 케이스 공장', icon: 'phone', v: 'rare', ask: '케이스 표면의 흠을 골라 주세요. 멀쩡한 제품을 버리는 것도 손해입니다.' },
+    ],
+    variants: {
+      rare: { note: '흠집은 10장 중 1장꼴이고, 그중 드문 유형이 섞여 있습니다.' },
+      light: { note: '라인마다 조명이 달라 같은 흠집도 다르게 보입니다. 시험은 새 라인의 사진입니다.' },
+    },
+    quality: () => '흠집 recall ≥ 0.90, 정상 오탐률 ≤ 0.08 (다른 촬영 배치, 흠집 100 · 정상 900장), GPU 장비에서 서비스',
+    steps: [
+      { id: 'E1', name: '시각 평가 연구', prep: 'routine', area: 'model', research: 'R-E06', node: 'R-E06', icon: 'flask', terms: ['recall', 'FPR'] },
+      { id: 'E2', name: '흠집 사진 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['G26', 'recall', 'FPR'],
+        choice: { q: c => `${V(c).note} 어떻게 준비할까요?`, groups: [
+          { key: 'way', label: '자료·판정', options: [
+            { id: 'A', label: '받은 사진 그대로', desc: '흔한 흠집 위주로 학습합니다. 전처리 16DU.' },
+            { id: 'B', label: '같은 모델 + 판정 기준 낮추기', desc: '받은 사진으로 학습하고 판정 기준만 낮춰 더 많이 잡습니다. 전처리 16DU.' },
+            { id: 'C', label: '드문 흠집·조명 보완', desc: '드문 유형과 조명별 실제 사진을 더 모으고 라벨을 두 번 검수합니다. +16DU.' },
+          ] },
+          { key: 'split', label: '분할', options: [
+            { id: 'batch', label: '촬영 배치별 분할', desc: '같은 날·같은 라인에서 찍은 사진은 한쪽에만 둡니다.' },
+            { id: 'random', label: '사진 단위 무작위', desc: '구간 크기가 고르게 나옵니다.',
+              blocked: '같은 촬영 배치의 거의 같은 사진이 훈련과 시험에 함께 들어갑니다. 새 배치에서 얼마나 잡을지 알 수 없습니다.' },
+          ] }],
+          hint: '평균 정확도가 높아도 드문 흠집을 놓칠 수 있습니다. 기준만 낮추면 놓침은 줄지만 멀쩡한 제품을 버립니다. 증강한 사진은 새 원본으로 세지 않습니다.' } },
+      { id: 'E3', name: '라벨 검수·전처리', du: c => (c.ch.way === 'C' ? 32 : 16), icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·사진@${c.attempt + 1}`, `${c.client} 사진 · ${DEFECT[c.ch.way]} · 촬영 배치별 분할 · 원본 @1 보존`); return c.ch.way === 'C' ? '드문 흠집 사진을 더하고 라벨을 두 사람이 확인했습니다.' : '촬영 배치가 훈련과 시험에 섞이지 않게 나눴습니다.'; } },
+      { id: 'E4', name: 'CNN 학습', du: 120, accel: true, icon: 'model', result: () => '학습을 마치고 체크포인트를 저장했습니다.' },
+      { id: 'E5', name: '유형별 검증', du: 8, icon: 'eval', terms: ['recall', 'FPR'],
+        result: (c, s) => { const r = rf(DEFPF[c.ch.way][0]); addModel(s, { id: `${c.id}-${c.ch.way}@${c.attempt}`, c: c.id, name: `흠집 · ${DEFECT[c.ch.way]}`, kind: 'metric', m: { val: r } });
+          return `검증: ${descRF(r)}. 놓친 흠집 ${100 - DEFPF[c.ch.way][0][0]}장 · 잘못 버린 정상품 ${DEFPF[c.ch.way][0][1]}장.`; } },
+      { id: 'E6', name: '독립 시험', du: 8, icon: 'eval', terms: ['G30'],
+        result: (c, s) => { model(s, `${c.id}-${c.ch.way}@${c.attempt}`).m.test = rf(DEFPF[c.ch.way][1]); },
+        gate: c => { const r = rf(DEFPF[c.ch.way][1]), miss = [r.recall < 0.90 && 'recall', r.fpr > 0.08 && '오탐률'].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: ${descRF(r)} (기준 recall ≥ 0.90, 오탐률 ≤ 0.08)`); } },
+      { id: 'E7', name: '배포 검사', du: 4, icon: 'server', result: c => `GPU 메모리 ${c.mem}GB, 요청당 ${c.supr}SU로 실행 가능합니다.` },
+      { id: 'E8', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true } },
+    ],
+  },
+
+  // ── v0.10 카탈로그 이미지 생성 (CT13 계열, CH04 이미지 경로): 확산 생성, 조건·다양성·결함 (PF08) ──
+  gen: {
+    kind: '이미지 생성', icon: 'image', base: 4000, demand: 3, price: 6.00, supr: 15, mem: 18, needsGpu: true, term: 1440, deadline: 1920, reqDeadline: 180, retryFrom: 'I5',
+    unlock: s => done(s, 'CT13') && hasGpu(s),
+    metrics: [{ k: 'cond', label: '조건 일치', limit: 0.80, d: 2 }, { k: 'div', label: '다양성', limit: 0.60, d: 2 }, { k: 'bad', label: '결함', low: true, limit: 0.10, d: 2 }],
+    clients: [
+      { name: '가구 쇼핑몰 카탈로그', icon: 'building', v: 'catalog', ask: '제품 색과 소재는 그대로, 연출은 여러 가지로 카탈로그 사진을 만들어 주세요.' },
+      { name: '꽃집 계절 홍보', icon: 'flower', v: 'season', ask: '계절마다 다른 분위기의 꽃다발 사진이 필요합니다. 주문한 꽃 종류는 정확해야 합니다.' },
+      { name: '컵 브랜드 상세 페이지', icon: 'cup', v: 'catalog', ask: '컵 색과 로고 위치는 그대로, 배경과 구도는 다양하게 만들어 주세요.' },
+    ],
+    variants: {
+      catalog: { note: '받은 사진 대부분이 흰 배경의 정면 사진입니다.' },
+      season: { note: '받은 사진이 한 계절 분위기에 몰려 있습니다.' },
+    },
+    quality: () => '조건 일치 ≥ 0.80, 다양성 ≥ 0.60, 결함 ≤ 0.10 (고정 프롬프트 100개 독립 판정), GPU 장비에서 서비스',
+    steps: [
+      { id: 'I1', name: '자료 버전·계보 연구', prep: 'routine', area: 'data', research: 'R-D06', node: 'R-D06', icon: 'flask', terms: ['G27'] },
+      { id: 'I2', name: '실험 재현 기록 연구', prep: 'routine', area: 'model', research: 'R-T02', node: 'R-T02', icon: 'flask' },
+      { id: 'I3', name: '옵티마이저 선택 연구', prep: 'routine', area: 'model', research: 'R-T04', node: 'R-T04', icon: 'flask' },
+      { id: 'I4', name: '확산 생성 연구', prep: 'advanced', area: 'model', research: 'R-V04', node: 'R-V04', icon: 'flask', terms: ['G46'] },
+      { id: 'I5', name: '사진·설명 짝 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['G46', 'cond'],
+        choice: { q: c => `${V(c).note} 어떻게 준비할까요?`, groups: [
+          { key: 'way', label: '자료·생성 설정', options: [
+            { id: 'A', label: '받은 사진 그대로', desc: '받은 사진과 설명으로 학습합니다. 검수·전처리 24DU.' },
+            { id: 'B', label: '같은 모델 + 다양성 중심 생성 설정', desc: '받은 사진으로 학습하고, 만들 때 무작위성을 키워 여러 모습을 냅니다. 검수·전처리 24DU.' },
+            { id: 'C', label: '조건·스타일 범위 보완', desc: '여러 배경·구도의 사진과 설명 짝을 더 모아 검수합니다. +16DU.' },
+          ] },
+          { key: 'seal', label: '시험 프롬프트', options: [
+            { id: 'seal', label: '봉인해 두고 마지막에 한 번', desc: '개발에는 따로 정한 프롬프트 격자를 씁니다.' },
+            { id: 'pick', label: '시험 프롬프트로 잘 나온 것 고르기', desc: '보기 좋은 결과만 골라 냅니다.',
+              blocked: '시험 프롬프트로 결과를 골라 내면 독립 판정이 아니게 됩니다. 보기 좋은 몇 장은 대표 점수가 아닙니다.' },
+          ] }],
+          hint: '조건을 무시하고 무작위로 만들면 다양성만 오릅니다. 적은 스타일만 배우면 조건은 지키지만 비슷한 사진만 나옵니다.' } },
+      { id: 'I6', name: '설명 짝 검수·전처리', du: c => (c.ch.way === 'C' ? 40 : 24), icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·사진설명@${c.attempt + 1}`, `${c.client} 사진·설명 짝 · ${GEN[c.ch.way]} · 원본 그룹 분리 · 시험 프롬프트 봉인`); return '잘못된 설명을 고치고, 같은 원본에서 나온 사진은 한쪽에만 뒀습니다.'; } },
+      { id: 'I7', name: '확산 모델 학습', du: 240, accel: true, icon: 'model', terms: ['G46'], result: () => '잡음을 걷어 내는 과정을 학습한 체크포인트를 저장했습니다.' },
+      { id: 'I8', name: '고정 격자 생성·검증', du: 12, icon: 'eval', terms: ['cond'],
+        result: (c, s) => { const p = GENPF[c.ch.way][0]; addModel(s, { id: `${c.id}-${c.ch.way}@${c.attempt}`, c: c.id, name: `생성 · ${GEN[c.ch.way]}`, kind: 'metric', m: { val: p } });
+          return `검증 격자 100장: ${descGen(p)} (스타일·구도 20가지 중 ${Math.round(p.div * 20)}가지)`; } },
+      { id: 'I9', name: '독립 판정', du: 12, icon: 'eval', terms: ['G30', 'cond'],
+        result: (c, s) => { model(s, `${c.id}-${c.ch.way}@${c.attempt}`).m.test = GENPF[c.ch.way][1]; },
+        gate: c => { const p = GENPF[c.ch.way][1], miss = [p.cond < 0.80 && '조건', p.div < 0.60 && '다양성', p.bad > 0.10 && '결함'].filter(Boolean);
+          return pass(!miss.length, `독립 판정 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: ${descGen(p)} (기준 ≥ 0.80, ≥ 0.60, ≤ 0.10)`); } },
+      { id: 'I10', name: '배포 검사', du: 4, icon: 'server', result: c => `GPU 메모리 ${c.mem}GB(동시 요청 2건), 요청당 ${c.supr}SU. 생성 단계 수를 고정했습니다.` },
+      { id: 'I11', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요?', service: true,
+        hint: '요청당 15SU라 한 건이 무겁습니다. 다른 서비스와 같은 장비에 두면 연구가 느려집니다.' } },
+    ],
+  },
+
+  // ── v0.10 긴 문서 요약 (CT14 계열, CH04 언어 경로): 입력 한도와 위치별 정보 활용은 다름 (PF12) ──
+  long: {
+    kind: '긴 문서 요약', icon: 'book', base: 4400, demand: 5, price: 4.00, supr: 9, mem: 32, needsGpu: true, term: 1440, deadline: 2160, reqDeadline: 180, retryFrom: 'W2',
+    unlock: s => done(s, 'CT14') && !!s.base && vramMax(s) >= svcMem(32, baseP(s)),
+    metrics: [{ k: 'front', label: '앞부분 정보', limit: 0.75, d: 2 }, { k: 'mid', label: '중간 정보', limit: 0.75, d: 2 }, { k: 'back', label: '뒷부분 정보', limit: 0.75, d: 2 },
+      { k: 'ung', label: '근거 없는 내용', low: true, limit: 0.10, d: 2 }],
+    clients: [
+      { name: '법무팀 계약서 검토', icon: 'shield', v: 'contract', ask: '수십 쪽 계약서를 요약해 주세요. 중간 조항 하나를 빠뜨리면 큰일 납니다.' },
+      { name: '건설사 공사 보고서', icon: 'building', v: 'report', ask: '긴 공사 보고서에서 앞·중간·끝의 핵심을 빠짐없이 뽑아 주세요.' },
+      { name: '기술 문서 묶음 요약', icon: 'book', v: 'report', ask: '긴 기술 문서를 요약해 주세요. 근거 없는 내용을 지어내면 안 됩니다.' },
+    ],
+    variants: {
+      contract: { note: '문서 하나가 약 6,000토큰이고, 중요한 조항이 중간에 자주 있습니다.' },
+      report: { note: '문서 하나가 약 6,000토큰입니다. 결론은 끝에, 수치 근거는 중간에 있습니다.' },
+    },
+    quality: () => '앞·중간·뒤 정보 보존 각 ≥ 0.75, 근거 없는 내용 ≤ 0.10 (독립 문서 300건), 워크스테이션 이상 GPU에서 서비스(승인 피크 32GB)',
+    steps: [
+      { id: 'W1', name: '긴 문맥 개발 연구', prep: 'advanced', area: 'model', research: 'R-L05', node: 'R-L05', icon: 'flask', terms: ['G39', 'pos'] },
+      { id: 'W2', name: '긴 문서 자료 확인', prep: 'routine', area: 'data', icon: 'data', terms: ['pos', 'G39'],
+        choice: { q: c => `${V(c).note} 기반 모델은 1,024토큰 이하로 학습해 문서를 한 번에 받지 못합니다. 어느 경로든 먼저 입력 한도를 늘리는 적응 학습을 합니다. 어떻게 할까요?`, groups: [{ key: 'way', options: (c, s) => [
+          { id: 'A', label: LONG.A, desc: `위치 설정만 8,192로 바꾸고 일반 긴 글로 짧게 적응합니다. 정리 8DU + 학습 ${adaptWU(s, 0.03)}WU.` },
+          { id: 'B', label: LONG.B, desc: `더 긴 위치 설정으로 적응합니다. 정리 8DU + 학습 ${adaptWU(s, 0.045)}WU.` },
+          { id: 'C', label: LONG.C, desc: `8,192로 늘리고, 정답 근거가 앞·중간·뒤에 고루 있는 문서로 학습합니다. 정리 24DU + 학습 ${adaptWU(s, 0.06)}WU.` },
+        ] }],
+          check: (c, s) => adaptBlock(s, '긴 문맥 적응 학습', true),
+          hint: '문서가 한도 안에 다 들어가도 중간 정보를 잘 쓰는 것은 별개입니다. 한도를 더 늘리는 것은 더 잘 읽는 것과 다르고, 평균만 보면 중간 누락이 가려집니다.' } },
+      { id: 'W3', name: '위치별 문서 정리', du: c => (c.ch.way === 'C' ? 24 : 8), icon: 'wrench',
+        result: (c, s) => { addData(s, `${c.id}·문서@2`, `${c.client} 긴 문서 · ${LONG[c.ch.way]} · 문서 그룹 분리 · tok-b1`); return '시험 문서와 같은 원본은 훈련에서 뺐습니다.'; } },
+      { id: 'W4', name: '긴 문맥 적응 학습', wu: (c, s) => adaptWU(s, ({ A: 0.03, B: 0.045, C: 0.06 })[c.ch.way]), mem: (c, s) => adaptMem(s, true), icon: 'model', terms: ['WU', 'G62'],
+        result: c => `입력 한도를 ${c.ch.way === 'B' ? '32,768' : '8,192'}로 늘린 새 버전을 저장했습니다. 한도가 늘었다고 품질이 오르는 것은 아니라서 새로 평가합니다.` },
+      { id: 'W5', name: '위치별 검증', du: 8, icon: 'eval', terms: ['pos'],
+        result: (c, s) => { const p = LONGPF[c.ch.way][0]; addModel(s, { id: `${c.id}-${c.ch.way}@${c.attempt}`, c: c.id, name: `긴 문서 · ${LONG[c.ch.way]}`, kind: 'metric', m: { val: p } });
+          return `검증: ${descLong(p)} · 세 위치 평균 ${r2((p.front + p.mid + p.back) / 3)}`; } },
+      { id: 'W6', name: '독립 시험', du: 8, icon: 'eval', terms: ['G30', 'pos'],
+        result: (c, s) => { model(s, `${c.id}-${c.ch.way}@${c.attempt}`).m.test = LONGPF[c.ch.way][1]; },
+        gate: c => { const p = LONGPF[c.ch.way][1], miss = [p.front < 0.75 && '앞', p.mid < 0.75 && '중간', p.back < 0.75 && '뒤', p.ung > 0.10 && '근거 없는 내용'].filter(Boolean);
+          return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: ${descLong(p)} (기준 각 ≥ 0.75, ≤ 0.10)`); } },
+      { id: 'W7', name: '배포 검사', du: 8, icon: 'server',
+        result: (c, s) => { c.mem = svcMem(32, baseP(s)); return `서비스 승인 피크 ${c.mem}GB(문서 6,144토큰 · 동시 요청 4건의 KV 캐시 포함). GPU 한 장 ${c.mem}GB 이상인 워크스테이션·GPU 서버에서만 실행됩니다.`; } },
+      { id: 'W8', name: '납품·배포 승인', deliver: true, icon: 'server', choice: { q: '어느 GPU 장비에서, 장비 시간의 몇 %를 이 서비스에 예약할까요? GPU 한 장의 메모리가 승인 피크보다 커야 합니다.', service: true } },
+    ],
+  },
 };
 const thresholds = c => (c.ch.data === 'sup' ? ['sup'] : ['strict', 'low']);
 const WAY = { keep: '기존 모델 그대로', common: '공통 모델 + 지역 특징', separate: '지역별 모델 따로' };
@@ -669,11 +900,36 @@ const retain = c => { const t = stuQ(c).test; return [t.t1 / TEACH[1][0], t.t2 /
 const stuId = c => `${c.id}-${c.ch.size}${c.ch.cover}${c.ch.check}@${c.attempt}`;
 const teacherName = s => `${s.base ? s.base.name : '기반 모델'}${s.nodes['R-L01'] ? ' + 지시 학습' : ''}`;
 // 모델·자료 화면의 묶음: 의뢰 종류를 필요한 장비 단계로 (게시판에는 섞여 들어와도 기록은 종류별로)
+// v0.10 CH04 전문화: 코드(PF06)·흠집(PF07)·생성(PF08)·긴 문서(PF12). 수치는 카탈로그07의 [V, H] 그대로
+const CODE = { A: '기본 코드 혼합', B: '공개 검사에 맞춘 좁은 반복', C: '저장소 범위·검사 보완' };
+const CODEPF = { A: [{ new: 0.60, old: 0.99, to: 0.03 }, { new: 0.54, old: 0.98, to: 0.04 }], B: [{ new: 0.95, old: 0.98, to: 0.01 }, { new: 0.62, old: 0.90, to: 0.03 }],
+  C: [{ new: 0.80, old: 0.97, to: 0.02 }, { new: 0.76, old: 0.96, to: 0.03 }] };
+const PATCH = { A: '코드 모델 그대로', B: '공개 실패 테스트에 맞춘 반복', C: '패치 범위·회귀 검사 보완' };
+const DEFECT = { A: '받은 사진 그대로', B: '판정 기준만 낮춤', C: '드문 흠집·조명 보완' };
+const DEFPF = { A: [[74, 18], [70, 20]], B: [[94, 85], [92, 90]], C: [[94, 42], [93, 45]] };
+const GEN = { A: '받은 사진 그대로', B: '다양성 중심 생성 설정', C: '조건·스타일 범위 보완' };
+const GENPF = { A: [{ cond: 0.90, div: 0.40, bad: 0.06 }, { cond: 0.88, div: 0.35, bad: 0.08 }], B: [{ cond: 0.75, div: 0.90, bad: 0.13 }, { cond: 0.72, div: 0.85, bad: 0.15 }],
+  C: [{ cond: 0.87, div: 0.75, bad: 0.05 }, { cond: 0.84, div: 0.70, bad: 0.07 }] };
+const LONG = { A: '8,192로 늘리기만', B: '32,768까지 늘리기', C: '8,192 + 위치별 자료 보완' };
+const LONGPF = { A: [{ front: 0.96, mid: 0.52, back: 0.95, ung: 0.12 }, { front: 0.94, mid: 0.48, back: 0.93, ung: 0.14 }],
+  B: [{ front: 0.97, mid: 0.55, back: 0.96, ung: 0.11 }, { front: 0.95, mid: 0.51, back: 0.94, ung: 0.13 }],
+  C: [{ front: 0.91, mid: 0.84, back: 0.90, ung: 0.06 }, { front: 0.89, mid: 0.80, back: 0.88, ung: 0.07 }] };
+// 기반 언어 모델에 더 학습: LoRA 연구가 있으면 어댑터(학습량 ×0.7, J-B15와 같은 계수), 없으면 전체 미세조정. 긴 문맥은 활성값 ×1.6
+const baseP = s => (s.base ? s.base.P : 0.1);
+const adaptWU = (s, w) => +(w * (baseP(s) / 0.1) * (s.nodes['R-O07'] ? 0.7 : 1)).toFixed(3);
+const adaptMem = (s, long = false) => (s.nodes['R-O07'] ? memLora(baseP(s)) : memFull(baseP(s), long));
+const adaptBlock = (s, what, long = false) => memBlock(s, adaptMem(s, long), what, s.nodes['R-O07'] ? '' : 'LoRA 어댑터 연구(양식 변환 의뢰)를 먼저 하거나 ');
+const codeGate = (p, old) => { const miss = [p.new < 0.70 && '새 테스트', old && p.old < 0.95 && '기존 회귀', p.to > 0.05 && '시간 초과'].filter(Boolean);
+  return pass(!miss.length, `독립 시험 ${miss.length ? `미달(${miss.join('·')})` : '통과'}: 새 테스트 ${p.new} · 기존 기능 ${p.old} · 시간 초과 ${p.to} (기준 ≥ 0.70${old ? ', 기존 ≥ 0.95' : ''}, 시간 초과 ≤ 0.05)`); };
+const descGen = p => `조건 일치 ${p.cond} · 다양성 ${p.div} · 결함 ${p.bad}`;
+const descLong = p => `앞 ${p.front} · 중간 ${p.mid} · 뒤 ${p.back} · 근거 없는 내용 ${p.ung}`;
+
 export const TIERS = [
   { name: '입문 · SBC', tpls: ['reg'] },
   { name: '기본 · SBC·미니PC', tpls: ['clean', 'cls', 'region'] },
   { name: '신경망 · 미니PC·GPU PC', tpls: ['mlp', 'vision'] },
   { name: '언어 모델 · GPU PC·워크스테이션', tpls: ['lm', 'sft', 'rag', 'distill'] },
+  { name: '전문화 · GPU PC·워크스테이션', tpls: ['code', 'patch', 'defect', 'gen', 'long'] },
   { name: '연구소 내부', tpls: ['legacy', 'student'] },
 ];
 export const PKG = { A: '작은 학생 중심', B: '자료·레시피 중심', C: '큰 모델 보관' };
@@ -696,6 +952,12 @@ export const STORY = {
   CT08: { tpl: 'sft', client: 0, reward: 8000, demand: 10, after: s => done(s, 'CT07') },
   CT09: { tpl: 'rag', client: 0, reward: 10000, demand: 12, after: s => done(s, 'CT08') },
   CT22: { tpl: 'distill', client: 0, reward: 24000, after: s => done(s, 'CT09') },
+  // v0.10 CH04 전문화: 코드(CT10→11)·이미지(CT12→13)·긴 문서(CT14). 한 경로만 끝내도 다음 장으로 갈 수 있음
+  CT10: { tpl: 'code', client: 0, reward: 10000, demand: 10, after: s => done(s, 'CT07') },
+  CT11: { tpl: 'patch', client: 0, reward: 14000, after: s => done(s, 'CT10') },
+  CT12: { tpl: 'defect', client: 0, reward: 14000, demand: 18, after: s => done(s, 'CT06') },
+  CT13: { tpl: 'gen', client: 0, reward: 16000, demand: 3, after: s => done(s, 'CT12') },
+  CT14: { tpl: 'long', client: 0, reward: 18000, demand: 5, after: s => done(s, 'CT08') },
   // 계승 준비: 이번 세대에서 학생을 납품했고 아직 패키지를 준비하지 않았을 때. 세대마다 다시 열린다
   LG: { tpl: 'legacy', client: 0, reward: 0, after: s => !!s.student && s.student.gen === (s.generation || 1) && !s.legacy },
 };
@@ -751,4 +1013,9 @@ export const GLOSSARY = [
   ['G73', '학생 모델', 'Student model', '교사의 정보 등을 이용해 학습하는 별도 모델.', '0.02B·0.04B 학생, 새 초기화.', '교사와 같은 구조의 복사본일 필요가 없음.'],
   ['retain', '유지율', 'Retention', '같은 시험에서 학생 점수를 교사 점수로 나눈 값.', '업무마다 ≥ 0.90 그리고 학생 점수 ≥ 0.80.', '지식이 몇 % 남았다는 뜻이 아니라 그 시험의 상대 성능.'],
   ['legacy', '세대 계승', 'Succession', '선택한 자산을 가지고 새 연구소에서 다시 시작하는 게임 규칙.', '학생·레시피·보관 모델 중 하나를 중심으로 넘김. 연구 지식과 계보는 남음.', '기술적 증류와 다른 행위. 돈과 장비를 무제한 넘기지 않음.'],
+  ['exec', '실행 테스트', 'Execution test', '만든 코드를 격리된 환경에서 실제로 돌려 맞는지 보는 검사.', '코드 의뢰의 통과율·시간 초과 기준.', '문장이 자연스러운 것과 코드가 실행되는 것은 다른 조건.'],
+  ['regtest', '회귀 테스트', 'Regression test', '고친 뒤에도 원래 되던 기능이 그대로 되는지 다시 돌리는 검사.', '오류 수정 패치의 기존 기능 ≥ 0.95 기준.', '고친 오류의 테스트만 보면 다른 곳이 깨진 것을 놓침.'],
+  ['G46', '확산 모델', 'Diffusion model', '잡음을 단계적으로 걷어 내는 과정을 학습하는 생성 모델 계열.', '카탈로그 이미지 생성 의뢰.', '언어 다음 토큰 학습과 비용 구조가 항상 같지 않음.'],
+  ['cond', '조건 일치·다양성', 'Condition match · Diversity', '생성물이 요청 조건을 지키는 비율과, 서로 다른 모습이 나오는 정도.', '이미지 생성 의뢰의 두 기준.', '하나만 끌어올리면 다른 하나가 떨어지기 쉬움.'],
+  ['pos', '위치별 정보 보존', 'Position-wise retention', '긴 문서의 앞·중간·뒤에 있는 근거를 각각 얼마나 쓰는지.', '긴 문서 요약의 위치별 기준 ≥ 0.75.', '입력 한도가 크다고 중간 정보를 잘 쓰는 것은 아님.'],
 ];

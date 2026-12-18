@@ -4,7 +4,7 @@
 // V4(DEC-067): 새 장비·책상은 튀어나오듯 등장, 설치가 끝났거나 서비스가 붙은 장비는 둘레에 고리 한 번.
 // V5(DEC-068) 가볍게(lite): 그림자·부드러운 가장자리 끔, 해상도 1배, 단순 조명 재질, 요청 흐름 절반·초당 20번.
 import * as T from '../vendor/three.module.min.js?v=0.160.0';
-import { ART, shade } from './art.js?v=0.9.0';
+import { ART, shade } from './art.js?v=0.10.0';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
