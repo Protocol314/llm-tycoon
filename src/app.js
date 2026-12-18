@@ -1,7 +1,7 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.6.0';
-import { kindArt, deviceArt, avatar, TINT } from './art.js?v=0.6.0';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS, TEMPLATES } from './content.js?v=0.6.0';
+import * as E from './engine.js?v=0.7.0';
+import { kindArt, deviceArt, avatar, TINT, ART } from './art.js?v=0.7.0';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.7.0';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -75,16 +75,51 @@ function pending() {
 function render() {
   const f = document.activeElement && document.activeElement.id;
   if (!ui.cid || !s.c[ui.cid] || s.c[ui.cid].state !== 'active') ui.cid = (E.active(s).find(c => c.fail || E.needsChoice(c)) || E.active(s)[0] || {}).id || null;
-  $('#pane-lab').innerHTML = String(viewLab());
+  $('#lab-body').innerHTML = String(viewLab());
+  drawStage();
   $('#pane-bench').innerHTML = String(viewBench());
   $('#pane-board').innerHTML = String(viewBoard());
   $('#app').dataset.pane = ui.pane;
   for (const b of $$('.tabs [data-pane]')) b.setAttribute('aria-current', String(b.dataset.pane === ui.pane));
-  if ($('#scene-dlg').open) $('#scene-big').innerHTML = String(scene());
+  if (!$('#scene-dlg').open) dock(); else if (!lab3d) $('#scene-big').innerHTML = String(scene());
   ui.rev = s.rev;
   live();
   if (f) { const el = document.getElementById(f); if (el) el.focus({ preventScroll: true }); }
 }
+
+const sceneLabel = () => { const svcs = Object.values(s.c).filter(c => c.svc), demand = svcs.reduce((a, c) => a + c.demand, 0);
+  return `연구소 장면: 장비 ${s.devices.length}대, 직원 ${s.staff.length}명, 서비스 ${svcs.length}개${demand ? `, 고객 요청 분당 ${demand}건` : ''}`; };
+
+// ── 그래픽 V3: 연구소 3D 장면 (src/lab3d.js). 불러오기 전·WebGL 없음·설정에서 끄면 아래 2D 그림 ──
+const OPT3D = 'llmt.3d';
+let lab3d = null, want3d = true;
+try { want3d = localStorage.getItem(OPT3D) !== '0'; } catch { /* 기본 켜짐 */ }
+const labState = () => ({
+  devices: s.devices.map(d => ({ id: d.id, type: d.type, name: E.devName(d), ready: d.ready, share: E.svcShare(s, d.id), svcs: Object.values(s.c).filter(c => c.svc && c.svc.dev === d.id).length, run: s.jobs.some(j => j.dev === d.id && !j.block) })),
+  staff: s.staff.map(p => { const j = s.jobs.find(x => x.who === p.id); return { role: p.role, task: j ? j.name : '', pct: j ? pct(j) : 0 }; }),
+  demand: Object.values(s.c).reduce((a, c) => a + (c.svc ? c.demand : 0), 0), label: sceneLabel(),
+});
+const LEGEND = [['accent', '작업'], ['ok', '서비스'], ['warn', '설치 중'], ['idle', '쉬는 중']];
+function drawStage() {
+  if (lab3d) return lab3d.update(labState());
+  $('#lab-stage').innerHTML = String(h`<button class="scene-btn" data-act="bigscene" aria-label="연구소 그림 크게 보기">${scene()}</button>`);
+}
+async function start3d() {
+  if (lab3d || !want3d) return;
+  try {
+    const { mountLab } = await import('./lab3d.js?v=0.7.0');
+    if (lab3d || !want3d) return;
+    const st = $('#lab-stage');
+    st.innerHTML = String(h`<div class="stage-tip" hidden></div><button class="icon-btn stage-big" data-act="bigscene" aria-label="연구소 크게 보기">${ic('expand')}</button>
+      <ul class="stage-legend">${LEGEND.map(([k, t]) => h`<li><i style="background:${ART[k]}"></i>${t}</li>`)}<li class="muted">끌어 돌리기 · 눌러 상태</li></ul>`);
+    lab3d = mountLab(st);
+    st.classList.add('is3d');
+  } catch { lab3d = null; }
+  drawStage();
+}
+function stop3d() { dock(); lab3d?.destroy(); lab3d = null; $('#lab-stage').classList.remove('is3d'); drawStage(); }
+// 크게 보기: 3D는 같은 장면을 창으로 옮겼다가 닫으면 되돌린다 (WebGL 문맥 하나만 씀)
+function dock() { const st = $('#lab-stage'); if (st.parentElement.id !== 'pane-lab') { $('#pane-lab').prepend(st); lab3d?.big(false); } }
 
 // 연구소 장면: 상태에 따라 장비 불빛·직원·모니터·요청 흐름이 바뀐다 (장식이 아니라 상태 표시)
 // 선반은 2열 × 4행 = 8칸: 장비(번호 포함) → 빈 자리 → 마지막 칸 서버 랙(예정). 8대가 넘으면 마지막 장비 칸이 "+N대".
@@ -107,8 +142,7 @@ function scene() {
       <text x="22" y="132" text-anchor="middle" class="${p ? 'lbl-b' : 'lbl'}">${p ? { founder: '창업자', data: '데이터', ml: 'ML' }[p.role] : '빈 책상'}</text>
       <text x="22" y="145" text-anchor="middle" class="lbl">${p ? (j ? (j.block ? '대기' : '작업 중') : '쉬는 중') : '채용 가능'}</text></g>`;
   });
-  const label = `연구소 장면: 장비 ${s.devices.length}대, 직원 ${s.staff.length}명, 서비스 ${svcs.length}개${demand ? `, 고객 요청 분당 ${demand}건` : ''}`;
-  return h`<svg class="scene" viewBox="0 0 260 158" role="img" aria-label="${label}">
+  return h`<svg class="scene" viewBox="0 0 260 158" role="img" aria-label="${sceneLabel()}">
     <rect class="wall" width="260" height="118"></rect><rect class="floor" y="118" width="260" height="40"></rect>
     <rect class="metal" x="150" y="6" width="106" height="110" rx="3" opacity=".35"></rect>
     ${svcs.length ? h`<circle cx="14" cy="16" r="10" class="dev"></circle><svg x="7" y="9" width="14" height="14" viewBox="0 0 24 24" class="ic"><use href="#i-store"></use></svg>
@@ -154,8 +188,7 @@ function devItem(d) {
 
 function viewLab() {
   const svcs = Object.values(s.c).filter(c => c.svc), demand = svcs.reduce((a, c) => a + c.demand, 0), short = svcs.filter(c => c.svc.exp > 0);
-  return h`<div class="sec"><button class="scene-btn" data-act="bigscene" aria-label="연구소 그림 크게 보기">${scene()}</button></div>
-  ${s.lab !== 'ACTIVE' ? h`<div class="note ${LAB[s.lab][1]}"><b>${LAB[s.lab][0]}</b>: ${s.lab === 'SUSPENDED' ? '작업·매출·비용·납기가 모두 멈췄습니다. 직원을 정리하거나 장비를 매각한 뒤 재개하세요.' : s.autoPaused ? '테스트 속도에서 결정이 필요해 멈췄습니다. 결정하면 다시 진행합니다.' : '모든 시계가 멈춰 있습니다.'}
+  return h`${s.lab !== 'ACTIVE' ? h`<div class="note ${LAB[s.lab][1]}"><b>${LAB[s.lab][0]}</b>: ${s.lab === 'SUSPENDED' ? '작업·매출·비용·납기가 모두 멈췄습니다. 직원을 정리하거나 장비를 매각한 뒤 재개하세요.' : s.autoPaused ? '테스트 속도에서 결정이 필요해 멈췄습니다. 결정하면 다시 진행합니다.' : '모든 시계가 멈춰 있습니다.'}
     <div class="row"><button class="btn primary sm" data-act="resume">${ic('play')}재개</button></div></div>` : ''}
   <div class="sec"><div class="sec-head"><h2>${ic('chip')}장비 ${s.devices.length}대</h2><span class="small muted">운영비 ${C(E.burn(s))}/분</span></div>
     <div class="dev-list">${s.devices.map(devItem)}</div></div>
@@ -486,7 +519,7 @@ function autoResume() { if (s.autoPaused && s.lab === 'PAUSED' && !needDecision(
 
 const ACT = {
   pane: d => { if (d.pane) { ui.pane = d.pane; render(); } },
-  bigscene: () => { $('#scene-big').innerHTML = String(scene()); $('#scene-dlg').showModal(); },
+  bigscene: () => { if (lab3d) { $('#scene-big').replaceChildren($('#lab-stage')); lab3d.big(true); } else $('#scene-big').innerHTML = String(scene()); $('#scene-dlg').showModal(); },
   view: d => { ui.view = d.view; render(); },
   models: () => { Object.assign(ui, { view: 'models', pane: 'bench' }); render(); },
   open: d => open(d.cid),
@@ -502,11 +535,9 @@ const ACT = {
   term: (d, b) => openTerm(d.id, b), 'pop-close': closePop, gsel: d => { ui.gsel = d.id; renderGloss($('#g-q').value); },
   gloss: () => { closePop(); $('#g-q').value = ''; renderGloss(); $('#gloss').showModal(); },
   close: (d, b) => b.closest('dialog').close(),
-  settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; $('#settings').showModal(); },
+  settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; $('#opt-3d').checked = want3d; $('#settings').showModal(); },
   gen: () => { $('#gen-body').innerHTML = String(genCompare()); $('#gen-dlg').showModal(); },
   'gen-go': () => { if (cmd({ type: 'succeed' }).ok) { Object.assign(ui, { draft: {}, msg: {}, sel: {}, cid: null, pane: 'board', view: 'work' }); $('#gen-dlg').close(); render(); toast(`${s.generation}세대 연구소를 열었습니다. 의뢰 게시판에서 시작하세요.`); } },
-  // 그래픽 시안 V1 (임시): 필요할 때만 불러오는 별도 화면. 게임 상태는 읽기만 한다
-  preview: async () => { $('#settings').close(); try { (await import('./preview.js?v=0.6.0')).openPreview({ s: () => s, E, HW, TEMPLATES }); } catch { toast('시안 화면을 열지 못했습니다.'); } },
   'export-log': () => download(`llm-tycoon-beta-log-${s.t}.json`, betaLog()),
   'export-save': () => download(`llm-tycoon-save-${s.t}.json`, envelope()),
   import: () => $('#import-file').click(),
@@ -552,6 +583,7 @@ document.addEventListener('change', e => {
   else if (t.dataset.move && t.value) cmd({ type: 'move', cid: t.dataset.move, to: t.value });
   else if (t.name === 'speed') setSpeed(Number(t.value));
   else if (t.id === 'lab-name') cmd({ type: 'name', name: t.value });
+  else if (t.id === 'opt-3d') { want3d = t.checked; try { localStorage.setItem(OPT3D, want3d ? '1' : '0'); } catch { /* 이번 실행만 */ } if (want3d) start3d(); else stop3d(); }
   else if (t.id === 'import-file' && t.files[0]) t.files[0].text().then(txt => {
     let st = null; try { st = unwrap(JSON.parse(txt)); } catch { /* 형식 오류 */ }
     t.value = '';
@@ -574,7 +606,7 @@ function tick() {
   autoResume();
   if (speed > 1 && s.lab === 'ACTIVE' && needDecision()) { E.command(s, { type: 'pause', auto: true }); toast('테스트 속도: 결정이 필요해 멈췄습니다. 결정하면 다시 진행합니다.'); }
   const a = document.activeElement, typing = a && (a.tagName === 'SELECT' || (a.tagName === 'INPUT' && /^(text|search)$/.test(a.type)));
-  if (s.rev !== ui.rev && !ui.hold && !typing) render(); else live();
+  if (s.rev !== ui.rev && !ui.hold && !typing) render(); else { live(); lab3d?.update(labState()); }
   if (++ui.n % 10 === 0) save();
 }
 
@@ -588,6 +620,7 @@ if (loaded) { if (loaded.recovered) toast('최근 저장이 손상돼 직전 정
 else if (localStorage.getItem(KEY)) toast('이전 버전 저장은 이 버전과 맞지 않아 새 게임으로 시작합니다.');
 save();
 setInterval(tick, 1000);
-if (location.hash === '#preview') ACT.preview();
+start3d();
+$('#scene-dlg').addEventListener('close', dock);
 document.addEventListener('visibilitychange', () => (document.hidden ? save() : tick()));
 addEventListener('pagehide', save);

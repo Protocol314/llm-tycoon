@@ -251,6 +251,23 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .sec .scene-btn + p { margin: 4px 0 0; }
 #scene-dlg { width: min(960px, calc(100vw - 24px)); }
 
+/* v0.7: 연구소 3D 장면 (불러오기 전·꺼짐이면 위 2D 그림) */
+.stage { position: relative; }
+.stage + #lab-body { margin-top: 16px; }
+.stage.is3d { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); overflow: hidden; }
+.stage canvas { display: block; width: 100%; aspect-ratio: 16 / 10; touch-action: pan-y; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+#scene-big .stage canvas { aspect-ratio: auto; height: min(68dvh, 640px); }
+.stage-big { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; background: var(--surface); border: 1px solid var(--border); }
+#scene-big .stage-big { display: none; }
+.stage-legend { list-style: none; margin: 0; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; border-top: 1px solid var(--border); background: var(--surface); }
+.stage-legend li { display: flex; align-items: center; gap: 5px; }
+.stage-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.stage-legend .muted { margin-left: auto; }
+.stage-tip { position: absolute; z-index: 1; transform: translate(-50%, -100%); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 13px; display: grid; gap: 2px; box-shadow: 0 4px 12px rgb(0 0 0 / .12); pointer-events: none; white-space: nowrap; }
+.stage-tip span { color: var(--muted); }
+.stage-tip[hidden] { display: none; }
+
 /* v0.3: 학습 곡선 */
 .chart .curve-t { fill: none; stroke: var(--accent); stroke-width: 2; }
 .chart .curve-v { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 6 4; }
