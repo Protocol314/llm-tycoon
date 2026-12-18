@@ -1,8 +1,9 @@
 // 그래픽 V3: 연구소 3D 장면 (DEC-066). 게임 상태는 읽기만 한다.
 // 그리기는 상태가 바뀌거나 만질 때만. 고객 요청 흐름이 있을 때만 초당 30번 이하로 움직이고,
 // 화면 밖·탭 숨김·"움직임 줄이기"에서는 멈춘다. three.js는 vendor/에 파일로 넣어 오프라인에서도 동작한다.
+// V4(DEC-067): 새 장비·책상은 튀어나오듯 등장, 설치가 끝났거나 서비스가 붙은 장비는 둘레에 고리 한 번.
 import * as T from '../vendor/three.module.min.js?v=0.160.0';
-import { ART, shade } from './art.js?v=0.7.0';
+import { ART, shade } from './art.js?v=0.8.0';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -11,7 +12,7 @@ const stateText = d => (!d.ready ? '설치 중' : d.run ? '작업 실행 중' : 
 
 // lab = { devices: [{ id, type, name, ready, share, svcs, run }], staff: [{ role, task, pct }], demand, label }
 // WebGL이 없으면 WebGLRenderer가 예외를 던진다. 부르는 쪽이 받아서 2D 그림을 그대로 둔다.
-export function mountLab(stage) {
+export function mountLab(stage, calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   const coarse = matchMedia('(pointer: coarse)').matches;
   renderer.setPixelRatio(Math.min(coarse ? 1.5 : 2, devicePixelRatio));
@@ -91,6 +92,17 @@ export function mountLab(stage) {
   let W = 6, D = 5, yaw = Math.PI / 4, zoom = 1, big = false, units3 = [], devs = [], desks = [], sig = '', lab = null;
   const parts = new T.InstancedMesh(new T.SphereGeometry(0.05, 10, 8), new T.MeshBasicMaterial({ color: LED.run }), 40); parts.count = 0; scene.add(parts);
   const dummy = new T.Object3D(), flows = [];
+  // 한 번만 재생하는 짧은 움직임. 움직임 줄이기면 끝 모습으로 바로 건너뜀
+  const anims = new Set(), was = new Map();
+  let ids = null, crew = 0;
+  const back = k => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
+  function play(dur, fn) { if (calm()) return fn(1); anims.add({ t0: performance.now(), dur, fn }); fn(0); }
+  const popIn = g => play(380, k => { g.scale.setScalar(Math.max(0.01, back(k))); renderer.shadowMap.needsUpdate = true; });
+  function ring(it, k) {
+    const r = Math.max(it.size[0], it.size[2]) * 0.62, m = new T.Mesh(new T.RingGeometry(r * 0.8, r, 40), new T.MeshBasicMaterial({ color: LED[k], transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; it.g.getWorldPosition(m.position); m.position.y += 0.02; world.add(m);
+    play(900, e => { m.scale.setScalar(0.7 + e * 0.9); m.material.opacity = 0.9 * (1 - e); if (e >= 1) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } });
+  }
   // 방을 다시 지을 때 이전 모양·재질을 GPU에서 내린다 (공용 재질은 남김)
   const drop = o => o.traverse(x => { x.geometry?.dispose(); for (const m of [].concat(x.material || [])) if (!keep.has(m)) { m.map?.dispose(); m.dispose(); } });
   function build(next) {
@@ -135,6 +147,9 @@ export function mountLab(stage) {
     const n = hosts.length ? Math.min(40, Math.max(4, Math.ceil(next.demand / 4))) : 0;
     for (let i = 0; i < n; i++) { const h = hosts[i % hosts.length], to = new T.Vector3(0, h.size[1] + 0.12, h.size[2] / 2).applyMatrix4(h.g.matrixWorld); flows.push({ from: door, to, o: i / n, sp: 0.18 + (i % 5) * 0.03 }); }
     parts.count = n;
+    // 새로 산 장비·새 직원 책상만 등장 움직임 (처음 그릴 때는 없음)
+    if (ids) { for (const it of devs) if (!ids.has(it.d.id)) popIn(it.g); desks.slice(crew).forEach(dk => popIn(dk.g)); }
+    ids = new Set(devs.map(it => it.d.id)); crew = desks.length;
     status(next);
     sun.position.set(-(W / 2 + 4), 11, D / 2 + 4); sun.target.position.set(0, 0, 0);
     const sc = sun.shadow.camera, e = Math.max(W, D) * 0.95; Object.assign(sc, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 50 }); sc.updateProjectionMatrix();
@@ -146,6 +161,10 @@ export function mountLab(stage) {
     for (const it of devs) {
       const d = next.devices.find(x => x.id === it.d.id) || it.d, k = LED_OF(d); it.d = d;
       if (it.k !== k) { it.k = k; it.L.emissive.copy(LED[k]); changed = true; }
+      // 설치가 끝났거나 서비스가 새로 붙은 장비 (방을 다시 지어도 이전 상태를 기억)
+      const p = was.get(d.id);
+      if (p && ((p.k === 'wait' && k !== 'wait') || d.svcs > p.svcs)) { ring(it, d.svcs > p.svcs ? 'svc' : k); changed = true; }
+      was.set(d.id, { k, svcs: d.svcs });
     }
     desks.forEach((dk, i) => { const p = next.staff[i]; if (p && (p.task !== dk.p.task || Math.abs(p.pct - dk.p.pct) > 0.02)) { dk.p = p; paint(dk.cv, dk.tex, p); changed = true; } });
     return changed;
@@ -179,14 +198,15 @@ export function mountLab(stage) {
   // 그리기: 부를 때 한 번. 요청 흐름이 보이는 동안만 이어서 (30fps 상한)
   const still = matchMedia('(prefers-reduced-motion: reduce)'), t0 = performance.now();
   let raf = 0, last = -1e9, seen = true;
-  const moving = () => flows.length > 0 && seen && !document.hidden && !still.matches;
+  const moving = () => (anims.size > 0 || (flows.length > 0 && !calm())) && seen && !document.hidden;
   const want = () => { if (!raf) raf = requestAnimationFrame(draw); };
   function draw(now) {
     raf = 0;
     if (moving()) { raf = requestAnimationFrame(draw); if (now - last < 32) return; }
     last = now;
     if (!frame()) return;
-    const t = still.matches ? 0 : (now - t0) / 1000;
+    for (const a of anims) { const k = Math.min(1, (now - a.t0) / a.dur); a.fn(k); if (k >= 1) anims.delete(a); }
+    const t = calm() ? 0 : (now - t0) / 1000;
     flows.forEach((f, i) => { const k = (t * f.sp + f.o) % 1; dummy.position.lerpVectors(f.from, f.to, k); dummy.position.y += Math.sin(Math.PI * k) * 0.9; dummy.updateMatrix(); parts.setMatrixAt(i, dummy.matrix); });
     parts.instanceMatrix.needsUpdate = true;
     renderer.render(scene, cam);
@@ -222,10 +242,10 @@ export function mountLab(stage) {
     // 선반·랙을 누르면 안에 든 장비 모두
     const list = (o.userData.info ? [o.userData.info] : o.userData.unit).map(it => it.d);
     // vsf-ignore: 장비 이름과 상태 문구는 esc()를 거침
-    tip.innerHTML = list.map(d => `<b>${esc(d.name)}</b><span>${esc(stateText(d))}</span>`).join('');
+    tip.innerHTML = list.map(d => `<b>${esc(d.name)}</b><span>${esc(stateText(d))}</span>`).join('') + (list.length === 1 ? `<button class="btn sm" data-act="devopen" data-id="${esc(list[0].id)}">목록에서 보기</button>` : '');
     tip.hidden = false;
     tip.style.left = `${clamp(e.clientX - r.left, 80, r.width - 80)}px`; tip.style.top = `${Math.max(40, e.clientY - r.top - 12)}px`;
-    clearTimeout(tipT); tipT = setTimeout(() => { tip.hidden = true; }, 3500);
+    clearTimeout(tipT); tipT = setTimeout(() => { tip.hidden = true; }, 5000);
   }
 
   const api = {
@@ -235,6 +255,8 @@ export function mountLab(stage) {
       if (k !== sig) { sig = k; build(next); want(); } else if (status(next)) want();
     },
     big(on) { big = on; if (!on) { zoom = 1; yaw = Math.PI / 4; } tip.hidden = true; want(); },
+    // 움직임 줄이기를 바꿨을 때 다시 그림
+    wake: () => want(),
     destroy() {
       cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); clearTimeout(tipT);
       document.removeEventListener('visibilitychange', want); still.removeEventListener('change', want);

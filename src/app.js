@@ -1,7 +1,7 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.7.0';
-import { kindArt, deviceArt, avatar, TINT, ART } from './art.js?v=0.7.0';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.7.0';
+import * as E from './engine.js?v=0.8.0';
+import { kindArt, deviceArt, avatar, TINT, ART } from './art.js?v=0.8.0';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.8.0';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -71,8 +71,40 @@ function pending() {
   return p;
 }
 
+// ── 그래픽 V4: 움직임 (DEC-067). 상태가 바뀐 순간에만 짧게 한 번. 움직임 줄이기(설정·기기)면 모두 끔 ──
+const OPTCALM = 'llmt.calm', FX_MS = 1200, fx = new Map();
+try { document.documentElement.dataset.calm = localStorage.getItem(OPTCALM) === '1' ? '1' : ''; } catch { /* 기본 꺼짐 */ }
+const calm = () => document.documentElement.dataset.calm === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+function mark(key) { const now = performance.now(); for (const [k, t] of fx) if (now - t > FX_MS) fx.delete(k); if (!calm()) fx.set(key, now); }
+// 움직이는 중에 다시 그려져도 처음부터 다시 재생하지 않게, 지난 시간만큼 음수 지연을 준다
+const fxa = (key, kind) => { const t = fx.get(key), e = t == null ? FX_MS : performance.now() - t; return e < FX_MS ? raw(`data-fx="${kind}" style="--fx:-${Math.round(e)}ms"`) : ''; };
+// 직전 화면의 상태와 비교해 납품·연구 완료·단계 진행·장비 변화를 찾는다 (엔진은 그대로). 자리를 비운 뒤에는 연출 없이 기준만 다시 잡음
+let fxSeen = null;
+function watch() {
+  const now = { s, done: Object.values(s.c).filter(c => c.state === 'done').map(c => c.id), nodes: Object.keys(s.nodes), step: Object.fromEntries(E.active(s).map(c => [c.id, c.i])), dev: Object.fromEntries(s.devices.map(d => [d.id, d.ready])) };
+  const was = fxSeen && fxSeen.s === s ? fxSeen : null, msg = [];
+  fxSeen = now;
+  if (!was) return;
+  for (const id of now.done) if (!was.done.includes(id)) {
+    const c = s.c[id], T = E.tplOf(c); mark(`done:${id}`);
+    msg.push(T.internal ? `${T.kind} 완료` : `${c.client} 납품 완료 · +${c.reward.toLocaleString()}C`); if (!T.internal) gain(c.reward);
+  }
+  for (const id of now.nodes) if (!was.nodes.includes(id)) { mark(`node:${id}`); msg.push(`연구 완료: ${NODES[id].name}`); }
+  for (const [cid, i] of Object.entries(now.step)) for (let k = was.step[cid] ?? i; k < i; k++) { mark(`step:${cid}:${k}`); mark(`card:${cid}:${i}`); }
+  for (const [id, ready] of Object.entries(now.dev)) if (!(id in was.dev) || (ready && !was.dev[id])) mark(`dev:${id}`);
+  if (msg.length) toast(msg.join(' · '));
+}
+// 납품금: 현금 옆에 잠깐 떠올랐다 사라지는 금액 (숫자를 세어 올리지 않음)
+function gain(n) {
+  if (calm() || !n) return;
+  const g = document.createElement('span'); g.className = 'gain'; g.textContent = `+${C(n)}`;
+  $('[data-live=cash]').parentElement.append(g);
+  g.addEventListener('animationend', () => g.remove()); setTimeout(() => g.remove(), 2000);
+}
+
 // ── 화면 ──
 function render() {
+  watch();
   const f = document.activeElement && document.activeElement.id;
   if (!ui.cid || !s.c[ui.cid] || s.c[ui.cid].state !== 'active') ui.cid = (E.active(s).find(c => c.fail || E.needsChoice(c)) || E.active(s)[0] || {}).id || null;
   $('#lab-body').innerHTML = String(viewLab());
@@ -107,12 +139,12 @@ function drawStage() {
 async function start3d() {
   if (lab3d || !want3d) return;
   try {
-    const { mountLab } = await import('./lab3d.js?v=0.7.0');
+    const { mountLab } = await import('./lab3d.js?v=0.8.0');
     if (lab3d || !want3d) return;
     const st = $('#lab-stage');
     st.innerHTML = String(h`<div class="stage-tip" hidden></div><button class="icon-btn stage-big" data-act="bigscene" aria-label="연구소 크게 보기">${ic('expand')}</button>
       <ul class="stage-legend">${LEGEND.map(([k, t]) => h`<li><i style="background:${ART[k]}"></i>${t}</li>`)}<li class="muted">끌어 돌리기 · 눌러 상태</li></ul>`);
-    lab3d = mountLab(st);
+    lab3d = mountLab(st, calm);
     st.classList.add('is3d');
   } catch { lab3d = null; }
   drawStage();
@@ -168,7 +200,7 @@ function devItem(d) {
   const svcs = Object.values(s.c).filter(c => c.svc && c.svc.dev === d.id), busy = svcs.length > 0 || s.jobs.some(j => j.dev === d.id);
   const exp = svcs.reduce((a, c) => a + c.svc.exp, 0), shares = Array.from({ length: 20 }, (_, i) => (i + 1) / 20);
   const others = s.devices.filter(x => x.ready && x.id !== d.id);
-  return h`<details class="dev-item" data-k="dev-${d.id}" ${openAttr(`dev-${d.id}`)}><summary>
+  return h`<details class="dev-item" data-k="dev-${d.id}" ${openAttr(`dev-${d.id}`)} ${fxa(`dev:${d.id}`, 'flash')}><summary>
       <span class="dthumb ${d.ready ? '' : 'wait'}">${art(deviceArt(d.type, hw.name))}</span>
       <span class="grow"><span class="dev-title"><b>${E.devName(d)}</b><span class="small muted">${d.ready ? `서비스 ${svcs.length}개` : '설치 중'}</span>${exp ? h`<span class="pill warn">만료 ${exp}</span>` : ''}</span>
         <span class="alloc" aria-hidden="true"><span class="svc" style="width:${sv * 100}%"></span><span class="run" style="width:${jb * 100}%"></span></span>
@@ -239,7 +271,7 @@ function contract(c) {
     <div class="chips"><span class="chip">${ic('coin')}${E.tplOf(c).internal ? '보수 없음 · 선택 프로젝트' : `일회금 ${c.reward.toLocaleString()}C`}</span>${c.demand ? h`<span class="chip">${ic('server')}서비스 ${c.demand}건/분 × ${c.price}C</span>` : ''}
       <span class="chip due">${ic('clock')}<span data-live="due:${c.id}"></span></span><span class="chip">${ic('eval')}${c.quality}</span></div>
     <ol class="stepper" aria-label="단계 ${steps.length}개">${steps.map((st, i) => { const k = status(c, i);
-      return h`<li><button class="${k}" data-act="sel" data-cid="${c.id}" data-i="${i}" title="${i + 1}. ${st.name}" aria-label="${i + 1}단계 ${st.name}: ${ST[k][0]}" ${i === sel ? raw('aria-current="step"') : ''}>${k === 'done' ? ic('check') : i + 1}</button></li>`; })}</ol>
+      return h`<li><button class="${k}" ${fxa(`step:${c.id}:${i}`, 'pop')} data-act="sel" data-cid="${c.id}" data-i="${i}" title="${i + 1}. ${st.name}" aria-label="${i + 1}단계 ${st.name}: ${ST[k][0]}" ${i === sel ? raw('aria-current="step"') : ''}>${k === 'done' ? ic('check') : i + 1}</button></li>`; })}</ol>
     ${stepCard(c, steps[sel], sel)}
     ${results(c)}
   </article>`;
@@ -248,7 +280,7 @@ function contract(c) {
 function stepCard(c, st, i) {
   const k = status(c, i), cur = i === c.i, job = cur && s.jobs.find(j => j.cid === c.id), note = c.notes[st.id], n = st.research && NODES[st.research];
   const cost = st.prep ? `준비 ${dur(PREP[st.prep] * 60 * c.pace * (s.recipe || 1))} · ${AREA[st.area]} 담당` : st.du || st.wu ? (() => { let v; try { v = E.duOf(st, c, s); } catch { v = null; } const acc = (() => { try { return typeof st.accel === 'function' ? st.accel(c) : st.accel; } catch { return false; } })(); return !Number.isFinite(v) ? '실행량은 선택에 따라' : st.wu ? `학습 ${+(v * c.pace).toFixed(4)}WU · GPU 피크 ${E.memOfStep(st, c, s)}GB` : `실행 ${+(v * c.pace).toFixed(3)}DU · ${acc ? 'GPU 가속 가능' : '장비 CPU'}`; })() : '결정';
-  return h`<section class="step-card ${cur ? 'now' : ''}" aria-live="polite">
+  return h`<section class="step-card ${cur ? 'now' : ''}" ${fxa(`card:${c.id}:${i}`, 'in')} aria-live="polite">
     <div class="st-title"><span class="badge-ic ${ST[k][1] === 'accent' ? '' : ST[k][1]}">${ic(st.icon || 'flask')}</span><div class="grow"><p class="small muted">${i + 1}/${E.tplOf(c).steps.length}단계 · ${cost}</p><h3>${st.name}</h3></div><span class="pill ${ST[k][1]}">${ST[k][0]}</span></div>
     ${n && k !== 'skip' ? h`<p class="small"><b>해결할 문제</b> ${n.problem} <span class="muted">→ 새로 할 수 있는 것: ${n.unlock}</span></p>` : ''}
     ${note ? h`<p class="small">${note}</p>` : ''}
@@ -417,7 +449,7 @@ function genCompare() {
 
 function viewResearch() {
   const node = ([id, n]) => { const pre = n.pre.filter(p => !s.nodes[p]), [l, k] = s.nodes[id] ? ['완료', 'ok'] : pre.length ? ['선행 필요', 'muted'] : ['가능', 'info'];
-    return h`<li><details class="gl" style="border:0;width:100%" data-k="rn-${id}" ${openAttr(`rn-${id}`)}><summary><span class="pill ${k}">${l}</span><b>${n.name}</b><span class="small muted">${id}</span></summary><div>
+    return h`<li ${fxa(`node:${id}`, 'flash')}><details class="gl" style="border:0;width:100%" data-k="rn-${id}" ${openAttr(`rn-${id}`)}><summary><span class="pill ${k}">${l}</span><b>${n.name}</b><span class="small muted">${id}</span></summary><div>
       <p>${n.problem} <span class="muted">→ ${n.unlock}</span></p>
       <p class="small muted">대가: ${n.cost} · 증거: ${n.evidence} · 준비 ${PREP[n.prep]}분 · 선행 ${n.pre.map(p => NODES[p].name).join(', ') || '없음'}</p></div></details></li>`; };
   const all = Object.entries(NODES), done = all.filter(([id]) => s.nodes[id]), wait = all.filter(([id, n]) => !s.nodes[id] && n.pre.some(p => !s.nodes[p])), open = all.filter(([id, n]) => !s.nodes[id] && n.pre.every(p => s.nodes[p]));
@@ -445,7 +477,7 @@ function viewBoard() {
   <div class="sec"><div class="sec-head"><h2>${ic('board')}의뢰 게시판</h2><span class="small muted">납품 ${s.delivered}건</span></div>
     ${E.offers(s).map(c => offerCard(c))}
     ${!storyDone(s, 'CT01') ? h`<p class="small muted">첫 의뢰를 납품하면 새 의뢰가 계속 들어옵니다.</p>` : ''}</div>
-  ${done.length ? h`<details class="sec" data-k="done" ${openAttr('done')}><summary class="small">완료한 의뢰 ${done.length}건</summary><ul class="list">${done.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 8).map(c => h`<li>${cb(c.icon)}<div class="grow"><p class="small"><b>${c.client}</b> · ${E.tplOf(c).kind}</p><p class="small muted">${c.reward.toLocaleString()}C${c.svc ? ' · 서비스 운영 중' : ''}</p></div></li>`)}</ul>${done.length > 8 ? h`<button class="btn sm" data-act="models">모델·자료에서 모두 보기</button>` : ''}</details>` : ''}
+  ${done.length ? h`<details class="sec" data-k="done" ${openAttr('done')}><summary class="small">완료한 의뢰 ${done.length}건</summary><ul class="list">${done.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 8).map(c => h`<li ${fxa(`done:${c.id}`, 'flash')}>${cb(c.icon)}<div class="grow"><p class="small"><b>${c.client}</b> · ${E.tplOf(c).kind}</p><p class="small muted">${c.reward.toLocaleString()}C${c.svc ? ' · 서비스 운영 중' : ''}</p></div></li>`)}</ul>${done.length > 8 ? h`<button class="btn sm" data-act="models">모델·자료에서 모두 보기</button>` : ''}</details>` : ''}
   <div class="sec"><div class="sec-head"><h2>${ic('clock')}최근 기록</h2></div><ol class="log">${s.log.slice(0, 6).map(l => h`<li><time>${clock(l.t)}</time><span>${l.text}</span></li>`)}</ol></div>`;
 }
 
@@ -471,6 +503,7 @@ function renderGloss(q = '') {
   $('#g-detail').innerHTML = g ? String(h`<h3>${g[1]} <span class="small muted">${g[2]}</span></h3><p>${g[3]}</p><p class="small muted">${g[4]} ${g[5]}</p>`) : '';
 }
 function showAway(r) {
+  fxSeen = null;
   $('#a-body').innerHTML = String(h`<p>승인한 작업이 진행되었습니다. 완료 결과와 멈춘 이유를 확인해 주세요.</p>
     <ul class="list"><li><span class="grow">반영한 시간</span><b>${dur(r.applied)}</b></li>
     ${r.skipped ? h`<li><span class="grow">반영하지 않은 시간 (24시간 상한 초과)</span><b>${dur(r.skipped)}</b></li>` : ''}
@@ -520,6 +553,13 @@ function autoResume() { if (s.autoPaused && s.lab === 'PAUSED' && !needDecision(
 const ACT = {
   pane: d => { if (d.pane) { ui.pane = d.pane; render(); } },
   bigscene: () => { if (lab3d) { $('#scene-big').replaceChildren($('#lab-stage')); lab3d.big(true); } else $('#scene-big').innerHTML = String(scene()); $('#scene-dlg').showModal(); },
+  // 3D 장면에서 누른 장비를 아래 목록에서 펼쳐 보여 줌 (하나만 펼침)
+  devopen: d => {
+    if ($('#scene-dlg').open) $('#scene-dlg').close();
+    dock(); for (const k of Object.keys(ui.open)) if (k.startsWith('dev-')) ui.open[k] = false;
+    ui.open[`dev-${d.id}`] = true; mark(`dev:${d.id}`); render();
+    $(`[data-k="dev-${d.id}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  },
   view: d => { ui.view = d.view; render(); },
   models: () => { Object.assign(ui, { view: 'models', pane: 'bench' }); render(); },
   open: d => open(d.cid),
@@ -535,7 +575,7 @@ const ACT = {
   term: (d, b) => openTerm(d.id, b), 'pop-close': closePop, gsel: d => { ui.gsel = d.id; renderGloss($('#g-q').value); },
   gloss: () => { closePop(); $('#g-q').value = ''; renderGloss(); $('#gloss').showModal(); },
   close: (d, b) => b.closest('dialog').close(),
-  settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; $('#opt-3d').checked = want3d; $('#settings').showModal(); },
+  settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; $('#opt-3d').checked = want3d; $('#opt-calm').checked = document.documentElement.dataset.calm === '1'; $('#settings').showModal(); },
   gen: () => { $('#gen-body').innerHTML = String(genCompare()); $('#gen-dlg').showModal(); },
   'gen-go': () => { if (cmd({ type: 'succeed' }).ok) { Object.assign(ui, { draft: {}, msg: {}, sel: {}, cid: null, pane: 'board', view: 'work' }); $('#gen-dlg').close(); render(); toast(`${s.generation}세대 연구소를 열었습니다. 의뢰 게시판에서 시작하세요.`); } },
   'export-log': () => download(`llm-tycoon-beta-log-${s.t}.json`, betaLog()),
@@ -583,6 +623,7 @@ document.addEventListener('change', e => {
   else if (t.dataset.move && t.value) cmd({ type: 'move', cid: t.dataset.move, to: t.value });
   else if (t.name === 'speed') setSpeed(Number(t.value));
   else if (t.id === 'lab-name') cmd({ type: 'name', name: t.value });
+  else if (t.id === 'opt-calm') { document.documentElement.dataset.calm = t.checked ? '1' : ''; try { localStorage.setItem(OPTCALM, t.checked ? '1' : '0'); } catch { /* 이번 실행만 */ } lab3d?.wake(); }
   else if (t.id === 'opt-3d') { want3d = t.checked; try { localStorage.setItem(OPT3D, want3d ? '1' : '0'); } catch { /* 이번 실행만 */ } if (want3d) start3d(); else stop3d(); }
   else if (t.id === 'import-file' && t.files[0]) t.files[0].text().then(txt => {
     let st = null; try { st = unwrap(JSON.parse(txt)); } catch { /* 형식 오류 */ }

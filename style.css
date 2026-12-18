@@ -331,3 +331,25 @@ dialog.wide { width: min(1120px, calc(100vw - 24px)); }
 .who { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctab .badge-ic.xs { margin-right: 2px; }
+
+/* v0.8: 움직임 (V4). 상태가 바뀔 때만 짧게 한 번, 움직임 줄이기(설정·기기)면 모두 끔 */
+.btn, .ctab, .seg button, .tabs button, .stepper button, .icon-btn, .term { transition: background-color .12s ease-out, border-color .12s ease-out, color .12s ease-out, transform .08s ease-out; }
+.btn:active:not(:disabled), .ctab:active, .seg button:active, .tabs button:active, .stepper button:active, .icon-btn:active { transform: translateY(1px); }
+.offer, .dev-item { transition: border-color .15s ease-out; }
+.offer:hover, .dev-item:hover { border-color: var(--muted); }
+dialog[open] { animation: fx-in .18s ease-out; }
+dialog[open]::backdrop { animation: fx-fade .18s ease-out; }
+#toast.show, #pop:not([hidden]) { animation: fx-in .16s ease-out; }
+[data-fx=in] { animation: fx-in .22s ease-out var(--fx, 0ms) both; }
+[data-fx=pop] { animation: fx-pop .32s ease-out var(--fx, 0ms) both; }
+[data-fx=flash] { animation: fx-flash 1.2s ease-out var(--fx, 0ms) both; }
+@keyframes fx-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes fx-fade { from { opacity: 0; } }
+@keyframes fx-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } }
+@keyframes fx-flash { from { background-color: var(--accent-bg); box-shadow: 0 0 0 2px var(--accent); } }
+.kpis > div { position: relative; }
+.gain { position: absolute; right: 0; top: -2px; font-size: 13px; font-weight: 600; color: var(--ok); pointer-events: none; white-space: nowrap; animation: fx-rise 1.2s ease-out forwards; }
+@keyframes fx-rise { 0% { opacity: 0; transform: translateY(6px); } 20% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
+.stage-tip .btn { pointer-events: auto; margin-top: 4px; }
+:root[data-calm="1"] *, :root[data-calm="1"] *::backdrop { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { *::backdrop { animation: none !important; } }

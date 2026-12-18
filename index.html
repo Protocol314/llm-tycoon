@@ -9,8 +9,8 @@
 <title>LLM 타이쿤</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=0.7.0">
-<script type="module" src="src/app.js?v=0.7.0"></script>
+<link rel="stylesheet" href="style.css?v=0.8.0">
+<script type="module" src="src/app.js?v=0.8.0"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -111,8 +111,10 @@
       <button type="button" class="btn" data-act="import">저장 파일 가져오기</button>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
-    <h3>화면</h3>
-    <label class="opt"><input type="checkbox" id="opt-3d"><span><b>3D 연구소 장면</b><br><span class="small muted">끄면 가벼운 2D 그림. 휴대폰이 뜨거워지면 끄세요.</span></span></label>
+    <fieldset><legend>화면</legend>
+      <label class="opt"><input type="checkbox" id="opt-3d"><span><b>3D 연구소 장면</b><br><span class="small muted">끄면 가벼운 2D 그림. 휴대폰이 뜨거워지면 끄세요.</span></span></label>
+      <label class="opt"><input type="checkbox" id="opt-calm"><span><b>움직임 줄이기</b><br><span class="small muted">납품·단계 연출과 3D 요청 흐름을 끕니다. 기기의 같은 설정도 따릅니다.</span></span></label>
+    </fieldset>
     <h3>처음부터</h3>
     <button type="button" class="btn danger" data-act="reset">새 게임 시작</button>
   </div>
