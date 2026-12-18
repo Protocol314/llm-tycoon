@@ -1,7 +1,7 @@
 // 화면·입력·저장 어댑터. 상태는 engine.command()로만 바꾼다 (17 §2).
-import * as E from './engine.js?v=0.8.0';
-import { kindArt, deviceArt, avatar, TINT, ART } from './art.js?v=0.8.0';
-import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.8.0';
+import * as E from './engine.js?v=0.9.0';
+import { kindArt, deviceArt, avatar, TINT, ART } from './art.js?v=0.9.0';
+import { HW, ROLES, NODES, GLOSSARY, TH, AREA, PREP, EFF, CONTENT_VERSION, PKG, CARDS, hasGpu, storyDone, TIERS } from './content.js?v=0.9.0';
 
 const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
@@ -123,9 +123,12 @@ const sceneLabel = () => { const svcs = Object.values(s.c).filter(c => c.svc), d
   return `연구소 장면: 장비 ${s.devices.length}대, 직원 ${s.staff.length}명, 서비스 ${svcs.length}개${demand ? `, 고객 요청 분당 ${demand}건` : ''}`; };
 
 // ── 그래픽 V3: 연구소 3D 장면 (src/lab3d.js). 불러오기 전·WebGL 없음·설정에서 끄면 아래 2D 그림 ──
+// 장면 단계(V5 저사양 모드): full 3D · lite 3D 가볍게 · off 2D. 고른 적 없으면 터치 기기 중 메모리 4GB·코어 4개 이하는 가볍게로 시작
 const OPT3D = 'llmt.3d';
-let lab3d = null, want3d = true;
-try { want3d = localStorage.getItem(OPT3D) !== '0'; } catch { /* 기본 켜짐 */ }
+let lab3d = null, pref3d = null;
+try { pref3d = localStorage.getItem(OPT3D); } catch { /* 기본값 */ }
+const weak = () => matchMedia('(pointer: coarse)').matches && ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4);
+const mode3d = () => (pref3d === '0' ? 'off' : pref3d === 'lite' || pref3d === 'full' ? pref3d : weak() ? 'lite' : 'full');
 const labState = () => ({
   devices: s.devices.map(d => ({ id: d.id, type: d.type, name: E.devName(d), ready: d.ready, share: E.svcShare(s, d.id), svcs: Object.values(s.c).filter(c => c.svc && c.svc.dev === d.id).length, run: s.jobs.some(j => j.dev === d.id && !j.block) })),
   staff: s.staff.map(p => { const j = s.jobs.find(x => x.who === p.id); return { role: p.role, task: j ? j.name : '', pct: j ? pct(j) : 0 }; }),
@@ -137,14 +140,14 @@ function drawStage() {
   $('#lab-stage').innerHTML = String(h`<button class="scene-btn" data-act="bigscene" aria-label="연구소 그림 크게 보기">${scene()}</button>`);
 }
 async function start3d() {
-  if (lab3d || !want3d) return;
+  if (lab3d || mode3d() === 'off') return;
   try {
-    const { mountLab } = await import('./lab3d.js?v=0.8.0');
-    if (lab3d || !want3d) return;
+    const { mountLab } = await import('./lab3d.js?v=0.9.0');
+    if (lab3d || mode3d() === 'off') return;
     const st = $('#lab-stage');
     st.innerHTML = String(h`<div class="stage-tip" hidden></div><button class="icon-btn stage-big" data-act="bigscene" aria-label="연구소 크게 보기">${ic('expand')}</button>
       <ul class="stage-legend">${LEGEND.map(([k, t]) => h`<li><i style="background:${ART[k]}"></i>${t}</li>`)}<li class="muted">끌어 돌리기 · 눌러 상태</li></ul>`);
-    lab3d = mountLab(st, calm);
+    lab3d = mountLab(st, calm, mode3d() === 'lite');
     st.classList.add('is3d');
   } catch { lab3d = null; }
   drawStage();
@@ -575,7 +578,7 @@ const ACT = {
   term: (d, b) => openTerm(d.id, b), 'pop-close': closePop, gsel: d => { ui.gsel = d.id; renderGloss($('#g-q').value); },
   gloss: () => { closePop(); $('#g-q').value = ''; renderGloss(); $('#gloss').showModal(); },
   close: (d, b) => b.closest('dialog').close(),
-  settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; $('#opt-3d').checked = want3d; $('#opt-calm').checked = document.documentElement.dataset.calm === '1'; $('#settings').showModal(); },
+  settings: () => { $('#lab-name').value = s.name; for (const r of $$('input[name=speed]')) r.checked = Number(r.value) === speed; for (const r of $$('input[name=scene3d]')) r.checked = r.value === mode3d(); $('#opt-calm').checked = document.documentElement.dataset.calm === '1'; $('#settings').showModal(); },
   gen: () => { $('#gen-body').innerHTML = String(genCompare()); $('#gen-dlg').showModal(); },
   'gen-go': () => { if (cmd({ type: 'succeed' }).ok) { Object.assign(ui, { draft: {}, msg: {}, sel: {}, cid: null, pane: 'board', view: 'work' }); $('#gen-dlg').close(); render(); toast(`${s.generation}세대 연구소를 열었습니다. 의뢰 게시판에서 시작하세요.`); } },
   'export-log': () => download(`llm-tycoon-beta-log-${s.t}.json`, betaLog()),
@@ -624,7 +627,7 @@ document.addEventListener('change', e => {
   else if (t.name === 'speed') setSpeed(Number(t.value));
   else if (t.id === 'lab-name') cmd({ type: 'name', name: t.value });
   else if (t.id === 'opt-calm') { document.documentElement.dataset.calm = t.checked ? '1' : ''; try { localStorage.setItem(OPTCALM, t.checked ? '1' : '0'); } catch { /* 이번 실행만 */ } lab3d?.wake(); }
-  else if (t.id === 'opt-3d') { want3d = t.checked; try { localStorage.setItem(OPT3D, want3d ? '1' : '0'); } catch { /* 이번 실행만 */ } if (want3d) start3d(); else stop3d(); }
+  else if (t.name === 'scene3d') { pref3d = t.value === 'off' ? '0' : t.value; try { localStorage.setItem(OPT3D, pref3d); } catch { /* 이번 실행만 */ } stop3d(); start3d(); }
   else if (t.id === 'import-file' && t.files[0]) t.files[0].text().then(txt => {
     let st = null; try { st = unwrap(JSON.parse(txt)); } catch { /* 형식 오류 */ }
     t.value = '';
@@ -663,5 +666,11 @@ save();
 setInterval(tick, 1000);
 start3d();
 $('#scene-dlg').addEventListener('close', dock);
+// 시작 화면: 첫 그리기가 끝나면 걷는다. 너무 짧게 번쩍이지 않게 페이지를 연 뒤 최소 0.5초 (창이 이미 떠 있으면 바로: 창이 맨 위라 겹쳐 보임)
+setTimeout(() => {
+  const sp = $('#splash'); if (!sp) return;
+  if (calm()) return sp.remove();
+  sp.classList.add('out'); sp.addEventListener('transitionend', () => sp.remove()); setTimeout(() => sp.remove(), 600);
+}, document.querySelector('dialog[open]') ? 0 : Math.max(0, 500 - performance.now()));
 document.addEventListener('visibilitychange', () => (document.hidden ? save() : tick()));
 addEventListener('pagehide', save);

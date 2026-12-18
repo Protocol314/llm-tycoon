@@ -1,10 +1,20 @@
 {
+  "id": "./",
   "name": "LLM 타이쿤",
   "short_name": "LLM 타이쿤",
+  "description": "작은 회귀 모델로 첫 고객을 얻고 AI 연구소를 키우는 경영 시뮬레이션",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f5f2",
-  "theme_color": "#f6f5f2",
+  "orientation": "any",
+  "background_color": "#2c5aa0",
+  "theme_color": "#f4f3ef",
   "lang": "ko",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "categories": ["games", "simulation"],
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

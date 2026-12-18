@@ -2,8 +2,9 @@
 // 그리기는 상태가 바뀌거나 만질 때만. 고객 요청 흐름이 있을 때만 초당 30번 이하로 움직이고,
 // 화면 밖·탭 숨김·"움직임 줄이기"에서는 멈춘다. three.js는 vendor/에 파일로 넣어 오프라인에서도 동작한다.
 // V4(DEC-067): 새 장비·책상은 튀어나오듯 등장, 설치가 끝났거나 서비스가 붙은 장비는 둘레에 고리 한 번.
+// V5(DEC-068) 가볍게(lite): 그림자·부드러운 가장자리 끔, 해상도 1배, 단순 조명 재질, 요청 흐름 절반·초당 20번.
 import * as T from '../vendor/three.module.min.js?v=0.160.0';
-import { ART, shade } from './art.js?v=0.8.0';
+import { ART, shade } from './art.js?v=0.9.0';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -12,18 +13,18 @@ const stateText = d => (!d.ready ? '설치 중' : d.run ? '작업 실행 중' : 
 
 // lab = { devices: [{ id, type, name, ready, share, svcs, run }], staff: [{ role, task, pct }], demand, label }
 // WebGL이 없으면 WebGLRenderer가 예외를 던진다. 부르는 쪽이 받아서 2D 그림을 그대로 둔다.
-export function mountLab(stage, calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+export function mountLab(stage, calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, lite = false) {
+  const renderer = new T.WebGLRenderer({ antialias: !lite, alpha: true, powerPreference: lite ? 'low-power' : 'default' });
   const coarse = matchMedia('(pointer: coarse)').matches;
-  renderer.setPixelRatio(Math.min(coarse ? 1.5 : 2, devicePixelRatio));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.setPixelRatio(lite ? 1 : Math.min(coarse ? 1.5 : 2, devicePixelRatio));
+  renderer.shadowMap.enabled = !lite; renderer.shadowMap.type = T.PCFSoftShadowMap;
   // 그림자는 방이 바뀔 때만 다시 굽는다 (불빛·모니터·카메라는 그림자와 무관)
   renderer.shadowMap.autoUpdate = false;
   const canvas = renderer.domElement, tip = stage.querySelector('.stage-tip');
   canvas.setAttribute('role', 'img'); stage.prepend(canvas);
 
   const c = ART, col = v => new T.Color(v);
-  const mat = (color, o = {}) => new T.MeshStandardMaterial({ color: col(color), roughness: 0.82, metalness: 0.04, ...o });
+  const mat = (color, o = {}) => (lite ? new T.MeshLambertMaterial({ color: col(color) }) : new T.MeshStandardMaterial({ color: col(color), roughness: 0.82, metalness: 0.04, ...o }));
   const M = { floor: mat(c.floor), wall: mat(c.wall), base: mat(shade(c.wall, -0.12)), wood: mat(c.wood), metal: mat(c.metal, { roughness: 0.45, metalness: 0.35 }),
     dark: mat(c.dark, { roughness: 0.55, metalness: 0.25 }), light: mat(shade(c.metal, 0.4), { roughness: 0.5, metalness: 0.2 }), pcb: mat(c.pcb), chip: mat('#1d2126'),
     glass: mat(shade(c.accent, -0.45), { roughness: 0.15, metalness: 0.1 }), seat: mat(shade(c.metal, -0.3)), skin: mat(c.skin), paper: mat(c.paper), rug: mat(c.rug) };
@@ -144,7 +145,7 @@ export function mountLab(stage, calm = () => matchMedia('(prefers-reduced-motion
     world.updateMatrixWorld(true);
     // 고객 요청: 문에서 서비스 중인 장비로 날아가는 점. 수요 4건/분마다 하나, 최대 40개
     const door = new T.Vector3(W / 2 - 0.6, 0.35, D / 2 + 0.3), hosts = devs.filter(it => it.d.share > 0 && it.d.ready);
-    const n = hosts.length ? Math.min(40, Math.max(4, Math.ceil(next.demand / 4))) : 0;
+    const n = hosts.length ? Math.min(lite ? 20 : 40, Math.max(4, Math.ceil(next.demand / (lite ? 8 : 4)))) : 0;
     for (let i = 0; i < n; i++) { const h = hosts[i % hosts.length], to = new T.Vector3(0, h.size[1] + 0.12, h.size[2] / 2).applyMatrix4(h.g.matrixWorld); flows.push({ from: door, to, o: i / n, sp: 0.18 + (i % 5) * 0.03 }); }
     parts.count = n;
     // 새로 산 장비·새 직원 책상만 등장 움직임 (처음 그릴 때는 없음)
@@ -202,7 +203,7 @@ export function mountLab(stage, calm = () => matchMedia('(prefers-reduced-motion
   const want = () => { if (!raf) raf = requestAnimationFrame(draw); };
   function draw(now) {
     raf = 0;
-    if (moving()) { raf = requestAnimationFrame(draw); if (now - last < 32) return; }
+    if (moving()) { raf = requestAnimationFrame(draw); if (now - last < (lite ? 48 : 32)) return; }
     last = now;
     if (!frame()) return;
     for (const a of anims) { const k = Math.min(1, (now - a.t0) / a.dur); a.fn(k); if (k >= 1) anims.delete(a); }

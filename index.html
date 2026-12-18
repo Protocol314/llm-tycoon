@@ -9,10 +9,14 @@
 <title>LLM 타이쿤</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=0.8.0">
-<script type="module" src="src/app.js?v=0.8.0"></script>
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<noscript><style>#splash { display: none; }</style></noscript>
+<link rel="stylesheet" href="style.css?v=0.9.0">
+<script type="module" src="src/app.js?v=0.9.0"></script>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img src="icon.svg" alt="" width="88" height="88"><b>LLM 타이쿤</b><span>연구소를 여는 중</span><small>오래 걸리면 새로고침해 주세요</small></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 10v10h16V10"/><path class="duo" d="M3 4h18l-1.5 6h-15z"/><path d="M10 20v-5h4v5"/></symbol>
   <symbol id="i-cup" viewBox="0 0 24 24"><path class="duo" d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v3M11 3v3M14 3v3"/></symbol>
@@ -112,7 +116,9 @@
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <fieldset><legend>화면</legend>
-      <label class="opt"><input type="checkbox" id="opt-3d"><span><b>3D 연구소 장면</b><br><span class="small muted">끄면 가벼운 2D 그림. 휴대폰이 뜨거워지면 끄세요.</span></span></label>
+      <label class="opt"><input type="radio" name="scene3d" value="full"><span><b>3D 연구소 장면</b><br><span class="small muted">그림자·부드러운 가장자리</span></span></label>
+      <label class="opt"><input type="radio" name="scene3d" value="lite"><span><b>3D 가볍게</b><br><span class="small muted">그림자 끔·해상도 낮춤. 휴대폰이 뜨거워지면</span></span></label>
+      <label class="opt"><input type="radio" name="scene3d" value="off"><span><b>2D 그림</b><br><span class="small muted">가장 가벼움</span></span></label>
       <label class="opt"><input type="checkbox" id="opt-calm"><span><b>움직임 줄이기</b><br><span class="small muted">납품·단계 연출과 3D 요청 흐름을 끕니다. 기기의 같은 설정도 따릅니다.</span></span></label>
     </fieldset>
     <h3>처음부터</h3>

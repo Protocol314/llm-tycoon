@@ -353,3 +353,12 @@ dialog[open]::backdrop { animation: fx-fade .18s ease-out; }
 .stage-tip .btn { pointer-events: auto; margin-top: 4px; }
 :root[data-calm="1"] *, :root[data-calm="1"] *::backdrop { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { *::backdrop { animation: none !important; } }
+
+/* v0.9: 시작 화면 (첫 그리기 전까지). 앱 아이콘·manifest 배경과 같은 색이라 설치형 앱의 시작 화면에서 바로 이어짐 */
+#splash { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #2c5aa0; color: #fff; transition: opacity .25s ease-out; }
+#splash img { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 6px 20px rgb(0 0 0 / .22); margin-bottom: 10px; }
+#splash b { font-size: 22px; font-weight: 700; }
+#splash span { font-size: 14px; opacity: .8; }
+#splash small { font-size: 12px; margin-top: 18px; opacity: 0; animation: fx-show .3s 6s forwards; }
+#splash.out { opacity: 0; pointer-events: none; }
+@keyframes fx-show { to { opacity: .7; } }
